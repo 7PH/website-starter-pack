@@ -827,6 +827,8 @@ def get_org_subscription(
         return OrganizationSubscriptionStatus(
             stripe_premium=org.stripe_premium,
             stripe_quota=org.stripe_quota,
+            price_id=org.billing_price_id,
+            current_period_end=org.billing_cycle_end.isoformat() if org.billing_cycle_end else None,
         )
 
     # Query Stripe for current status

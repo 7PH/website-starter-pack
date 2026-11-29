@@ -27,6 +27,7 @@ export function useStripe() {
     // Subscription state
     const plan = ref<string | null>(null);
     const expiresAt = ref<Date | null>(null);
+    const currentPeriodEnd = ref<Date | null>(null);
     const cancelAtPeriodEnd = ref(false);
     const loading = ref(false);
     const error = ref<string | null>(null);
@@ -37,6 +38,7 @@ export function useStripe() {
     function resetSubscription() {
         plan.value = null;
         expiresAt.value = null;
+        currentPeriodEnd.value = null;
         cancelAtPeriodEnd.value = false;
     }
 
@@ -57,6 +59,7 @@ export function useStripe() {
             const data = await stripeApi.getSubscriptionStatus();
             plan.value = data.plan ?? null;
             expiresAt.value = data.expires_at ? new Date(data.expires_at) : null;
+            currentPeriodEnd.value = data.current_period_end ? new Date(data.current_period_end) : null;
             cancelAtPeriodEnd.value = data.cancel_at_period_end ?? false;
 
             // If premium status changed, refresh token to get updated value
@@ -102,6 +105,7 @@ export function useStripe() {
         isPremium,
         plan: readonly(plan),
         expiresAt: readonly(expiresAt),
+        currentPeriodEnd: readonly(currentPeriodEnd),
         cancelAtPeriodEnd: readonly(cancelAtPeriodEnd),
         loading: readonly(loading),
         error: readonly(error),

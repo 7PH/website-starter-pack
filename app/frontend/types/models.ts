@@ -222,6 +222,7 @@ export type IsPremium3 = boolean;
 export type Plan = string | null;
 export type ExpiresAt1 = string | null;
 export type CancelAtPeriodEnd = boolean;
+export type CurrentPeriodEnd = string | null;
 export type PriceId = string;
 export type Name = string;
 export type Amount = number;
@@ -338,6 +339,8 @@ export type StripePremium1 = boolean;
 export type StripeQuota1 = number;
 export type CancelAtPeriodEnd1 = boolean;
 export type ExpiresAt2 = string | null;
+export type PriceId4 = string | null;
+export type CurrentPeriodEnd1 = string | null;
 export type Email10 = string;
 export type IsAdmin7 = boolean;
 export type Id5 = number;
@@ -372,7 +375,7 @@ export type Transactions = OrganizationBalanceTransactionRead[];
  */
 export type AmountCents1 = number;
 export type Description4 = string;
-export type PriceId4 = string;
+export type PriceId5 = string;
 export type Enabled = boolean;
 export type Providers = string[];
 export type Url3 = string;
@@ -854,6 +857,7 @@ export interface SubscriptionStatus {
   plan: Plan;
   expires_at: ExpiresAt1;
   cancel_at_period_end?: CancelAtPeriodEnd;
+  current_period_end?: CurrentPeriodEnd;
 }
 /**
  * Available individual-user subscription plan (one entry per USER_STRIPE_PRICE_IDS).
@@ -1082,6 +1086,8 @@ export interface OrganizationSubscriptionStatus {
   stripe_quota: StripeQuota1;
   cancel_at_period_end?: CancelAtPeriodEnd1;
   expires_at?: ExpiresAt2;
+  price_id?: PriceId4;
+  current_period_end?: CurrentPeriodEnd1;
 }
 /**
  * Schema for creating an invitation.
@@ -1158,7 +1164,7 @@ export interface OrganizationBalanceAdjustRequest {
  * Admin assigns a plan to an org (no Stripe subscription is created).
  */
 export interface OrganizationAssignPlanRequest {
-  price_id: PriceId4;
+  price_id: PriceId5;
 }
 /**
  * Response indicating OAuth availability.

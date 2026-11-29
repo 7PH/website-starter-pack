@@ -17,7 +17,12 @@ from src.controllers import stripe as stripe_controller
 
 def _assigned_org():
     return SimpleNamespace(
-        id=7, stripe_id="cus_ORG", billing_price_id="price_org", stripe_premium=True, stripe_quota=50
+        id=7,
+        stripe_id="cus_ORG",
+        billing_price_id="price_org",
+        billing_cycle_end=None,
+        stripe_premium=True,
+        stripe_quota=50,
     )
 
 
@@ -33,6 +38,7 @@ def test_billing_tab_keeps_admin_assigned_plan():
 
     assert status.stripe_premium is True
     assert status.stripe_quota == 50
+    assert status.price_id == "price_org"
     assert (org.stripe_premium, org.stripe_quota) == (True, 50)
     stripe_helper.get_org_subscription_status.assert_not_called()
     reset.assert_not_called()

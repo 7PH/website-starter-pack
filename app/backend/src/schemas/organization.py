@@ -184,6 +184,9 @@ class OrganizationSubscriptionStatus(BaseModel):
     stripe_quota: int
     cancel_at_period_end: bool = False
     expires_at: str | None = None
+    price_id: str | None = None
+    # When the current period ends: the renewal date, unless it's canceling.
+    current_period_end: str | None = None
 
 
 # Admin-managed billing schemas

@@ -18,6 +18,8 @@ class SubscriptionStatus(BaseModel):
     plan: str | None
     expires_at: str | None
     cancel_at_period_end: bool = False
+    # When the current period ends: the next charge, unless it's canceling.
+    current_period_end: str | None = None
 
 
 class WebhookResponse(BaseModel):

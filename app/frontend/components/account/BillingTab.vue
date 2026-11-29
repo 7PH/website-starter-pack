@@ -9,7 +9,7 @@ const router = useRouter();
 const { showSuccess, showWarning } = useToastHelpers();
 const stripe = useStripe();
 const config = useRuntimeConfig();
-const { isPremium, loading, refresh, cancelAtPeriodEnd, expiresAt, plan } = stripe;
+const { isPremium, loading, refresh, cancelAtPeriodEnd, expiresAt, currentPeriodEnd, plan } = stripe;
 const {
     organizations,
     adminOrgs,
@@ -32,9 +32,10 @@ const adminOrgNames = computed(() =>
 const externalPremium = useUserExternalPremium();
 const pendingExternal = computed(() => (isPremium.value ? null : externalPremium.value));
 
-const formattedExpiresAt = computed(
-    () => expiresAt.value?.toLocaleDateString(locale.value, { day: 'numeric', month: 'long', year: 'numeric' }) ?? '',
-);
+const formatDay = (date: Date | null) =>
+    date?.toLocaleDateString(locale.value, { day: 'numeric', month: 'long', year: 'numeric' }) ?? '';
+const formattedExpiresAt = computed(() => formatDay(expiresAt.value));
+const formattedNextCharge = computed(() => formatDay(currentPeriodEnd.value));
 
 // Stripe Checkout returns here with ?subscription=success|canceled. refresh() re-syncs premium from Stripe
 // (and the token), so the nav updates without waiting for the webhook or a reload.
@@ -123,8 +124,9 @@ const sourceLabel = computed(() => {
                                 interval: t(`core.billing.intervalName.${currentPlan.interval}`),
                             })
                         }}
-                        <template v-if="!cancelAtPeriodEnd && formattedExpiresAt">
-                            · {{ t('core.billing.nextCharge', { date: formattedExpiresAt }) }}
+                        <!-- expires_at is only set while canceling, so the next charge is the period end. -->
+                        <template v-if="!cancelAtPeriodEnd && formattedNextCharge">
+                            · {{ t('core.billing.nextCharge', { date: formattedNextCharge }) }}
                         </template>
                     </p>
                 </div>

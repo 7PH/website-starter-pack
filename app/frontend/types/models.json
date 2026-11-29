@@ -3891,6 +3891,30 @@
           ],
           "default": null,
           "title": "Expires At"
+        },
+        "price_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Price Id"
+        },
+        "current_period_end": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Current Period End"
         }
       },
       "required": [
@@ -4295,6 +4319,18 @@
           "default": false,
           "title": "Cancel At Period End",
           "type": "boolean"
+        },
+        "current_period_end": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Current Period End"
         }
       },
       "required": [

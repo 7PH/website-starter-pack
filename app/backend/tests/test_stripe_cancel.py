@@ -33,3 +33,20 @@ def test_parse_subscription_cancel(cancel_at_period_end, cancel_at, canceling):
         parsed = _parse_subscription(sub)
     assert parsed["cancel_at_period_end"] is canceling
     assert (parsed["expires_at"] is not None) is canceling
+
+
+@pytest.mark.parametrize(
+    ("item_period_end", "sub_period_end"),
+    [(END, None), (None, END)],  # recent API versions put it on the item, older ones on the subscription
+)
+def test_parse_subscription_period_end_in_utc(item_period_end, sub_period_end):
+    sub = SimpleNamespace(id="sub_1", cancel_at_period_end=False, cancel_at=END, current_period_end=sub_period_end)
+    item = SimpleNamespace(
+        price=SimpleNamespace(id="price_1", unit_amount=500, metadata={}), current_period_end=item_period_end
+    )
+    with patch("src.helpers.stripe.stripe.SubscriptionItem.list") as items:
+        items.return_value.auto_paging_iter.return_value = [item]
+        parsed = _parse_subscription(sub)
+    assert parsed["price_id"] == "price_1"
+    assert parsed["current_period_end"] == "2026-11-15T01:13:04+00:00"
+    assert parsed["expires_at"].endswith("+00:00")

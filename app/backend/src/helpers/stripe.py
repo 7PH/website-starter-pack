@@ -9,7 +9,7 @@ import logging
 import os
 import time
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import stripe
 from fastapi import HTTPException
@@ -33,12 +33,15 @@ _DEFAULT_USER_SUB_STATUS: dict = {
     "plan": None,
     "expires_at": None,
     "cancel_at_period_end": False,
+    "current_period_end": None,
 }
 _DEFAULT_ORG_SUB_STATUS: dict = {
     "stripe_premium": False,
     "stripe_quota": 0,
     "expires_at": None,
     "cancel_at_period_end": False,
+    "price_id": None,
+    "current_period_end": None,
 }
 
 # Configuration
@@ -419,6 +422,7 @@ def _parse_subscription(sub) -> dict:
         - seats: int - seats from price metadata (for org subscriptions)
         - cancel_at_period_end: bool
         - expires_at: str | None - ISO date if subscription is canceling
+        - current_period_end: str | None - ISO date the current period ends (the renewal date)
     """
     # Fetch subscription items
     sub_items = stripe.SubscriptionItem.list(subscription=sub.id)
@@ -442,7 +446,12 @@ def _parse_subscription(sub) -> dict:
     # The customer portal sets cancel_at and leaves cancel_at_period_end false on recent API versions.
     cancel_at = getattr(sub, "cancel_at", None)
     cancel_at_period_end = bool(getattr(sub, "cancel_at_period_end", False) or cancel_at)
-    expires_at = datetime.fromtimestamp(cancel_at).isoformat() if cancel_at else None
+    expires_at = datetime.fromtimestamp(cancel_at, tz=UTC).isoformat() if cancel_at else None
+
+    # Newer Stripe API versions moved the period from the subscription to its items.
+    period_end = (getattr(items_list[0], "current_period_end", None) if items_list else None) or getattr(
+        sub, "current_period_end", None
+    )
 
     return {
         "is_premium": is_premium,
@@ -450,6 +459,7 @@ def _parse_subscription(sub) -> dict:
         "seats": seats,
         "cancel_at_period_end": cancel_at_period_end,
         "expires_at": expires_at,
+        "current_period_end": datetime.fromtimestamp(period_end, tz=UTC).isoformat() if period_end else None,
     }
 
 
@@ -492,6 +502,7 @@ def get_subscription_status(stripe_customer_id: str) -> dict:
             "plan": parsed["price_id"],
             "expires_at": parsed["expires_at"],
             "cancel_at_period_end": parsed["cancel_at_period_end"],
+            "current_period_end": parsed["current_period_end"],
         }
     _subscription_status_cache[stripe_customer_id] = (now, result)
     return result.copy()
@@ -516,6 +527,8 @@ def get_org_subscription_status(stripe_customer_id: str) -> dict:
             "stripe_quota": parsed["seats"],
             "expires_at": parsed["expires_at"],
             "cancel_at_period_end": parsed["cancel_at_period_end"],
+            "price_id": parsed["price_id"],
+            "current_period_end": parsed["current_period_end"],
         }
     _org_subscription_status_cache[stripe_customer_id] = (now, result)
     return result.copy()
@@ -601,7 +614,7 @@ def adjust_org_balance(
             "amount_cents": -int(tx.amount),
             "currency": tx.currency,
             "description": tx.description,
-            "created_at": datetime.fromtimestamp(tx.created).isoformat(),
+            "created_at": datetime.fromtimestamp(tx.created, tz=UTC).isoformat(),
             "type": tx.type,
         }
     except stripe.error.StripeError as e:
@@ -622,7 +635,7 @@ def list_org_balance_transactions(stripe_customer_id: str, limit: int = 50) -> l
                 "amount_cents": -int(tx.amount),
                 "currency": tx.currency,
                 "description": tx.description,
-                "created_at": datetime.fromtimestamp(tx.created).isoformat(),
+                "created_at": datetime.fromtimestamp(tx.created, tz=UTC).isoformat(),
                 "type": tx.type,
             }
             for tx in txs.data
