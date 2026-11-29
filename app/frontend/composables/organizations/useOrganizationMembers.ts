@@ -3,6 +3,7 @@
 import type { Ref } from 'vue';
 import { createInvitation } from '~/utils/api/invitations';
 import { previewLabel } from '~/utils/formatters';
+import { useOrgMemberError } from '~/composables/organizations/useOrgMemberError';
 
 export interface MemberManagementCallbacks {
     onSelfDemoted?: () => void;
@@ -28,15 +29,16 @@ export function useOrganizationMembers(
     const { t } = useI18n();
     const { showSuccess, showError } = useToastHelpers();
 
+    const memberError = useOrgMemberError();
     const showAddMemberModal = ref(false);
     const isAddingMember = ref(false);
 
     const invitationsEnabled = computed(() => String(config.public.orgInvitationsEnabled) === 'true');
 
     /**
-     * Either send an invitation email or directly add the user to the org.
+     * Either send an invitation email or directly add the user to the org. Returns whether it worked.
      */
-    async function inviteMember(email: string, isAdmin: boolean) {
+    async function inviteMember(email: string, isAdmin: boolean): Promise<boolean> {
         isAddingMember.value = true;
         try {
             if (invitationsEnabled.value) {
@@ -55,13 +57,16 @@ export function useOrganizationMembers(
                 refreshOrg();
             }
             showAddMemberModal.value = false;
+            return true;
         } catch (error: unknown) {
+            const message = memberError(error, email);
             showError(
-                error,
+                message ? new Error(message) : error,
                 invitationsEnabled.value
                     ? 'core.organizations.invitationSendFailed'
                     : 'core.organizations.addMemberFailed',
             );
+            return false;
         } finally {
             isAddingMember.value = false;
         }

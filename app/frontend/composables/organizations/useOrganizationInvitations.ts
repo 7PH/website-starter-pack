@@ -1,6 +1,7 @@
 // ⚠️ STARTERPACK CORE — DO NOT MODIFY. This file is managed by the starterpack.
 
 import type { Ref } from 'vue';
+import { useOrgMemberError } from '~/composables/organizations/useOrgMemberError';
 import {
     acceptInvitation,
     cancelInvitation,
@@ -15,6 +16,7 @@ import {
  */
 export function useOrganizationInvitations(orgId: Ref<number>) {
     const { t } = useI18n();
+    const memberError = useOrgMemberError();
     const { showSuccess, showError } = useToastHelpers();
 
     const invitations = ref<OrganizationInvitationRead[]>([]);
@@ -44,7 +46,8 @@ export function useOrganizationInvitations(orgId: Ref<number>) {
             await refresh();
             return true;
         } catch (error) {
-            showError(error, 'core.organizations.invitationSendFailed');
+            const message = memberError(error, email);
+            showError(message ? new Error(message) : error, 'core.organizations.invitationSendFailed');
             return false;
         } finally {
             isSending.value = false;

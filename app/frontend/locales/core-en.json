@@ -54,7 +54,9 @@
             "hidePassword": "Hide password",
             "showPassword": "Show password",
             "passwordResetTitle": "Password Reset",
-            "loginInstead": "Log in instead"
+            "loginInstead": "Log in instead",
+            "verificationEmailSentTo": "Verification email sent to {email}",
+            "verificationAlreadySent": "We already sent you a verification email. Check your inbox and spam folder, or ask for a new one in {wait}."
         },
         "user": {
             "display": {
@@ -407,7 +409,16 @@
             "invitationConfirmEmail": "Confirm your email address to accept this invitation.",
             "invitedByExpires": "Invited by {name} · expires {date}",
             "invitationExpires": "Expires {date}",
-            "contactEmailLine": "Contact email: {email}"
+            "contactEmailLine": "Contact email: {email}",
+            "errors": {
+                "email_unconfirmed": "Confirm your email address before inviting members.",
+                "already_member": "{email} is already a member.",
+                "already_invited": "An invitation is already pending for {email}.",
+                "pending_limit": "Too many pending invitations. Cancel some or wait for answers.",
+                "member_limit": "The organization is full ({max} members, pending invitations included).",
+                "user_org_limit": "{email} has reached the maximum number of organizations.",
+                "user_not_found": "Couldn't add {email}. Check the address."
+            }
         },
         "theme": {
             "light": "Light mode",

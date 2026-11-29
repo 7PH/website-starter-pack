@@ -108,3 +108,9 @@ def test_one_org_receives_at_most_the_daily_quota(org_state):
     with pytest.raises(HTTPException) as exc:
         _invite(_user(user_id=999))
     assert exc.value.status_code == 429
+
+
+def test_refusals_carry_a_stable_error_code(org_state):
+    with pytest.raises(HTTPException) as exc:
+        _invite(_user(confirmed=False))
+    assert exc.value.headers["X-Error-Code"] == "email_unconfirmed"

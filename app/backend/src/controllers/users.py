@@ -53,7 +53,13 @@ from ..helpers.email import (
     send_email_change_email,
     swallow_email_errors,
 )
-from ..helpers.ratelimit import ensure_rate_limit, ensure_user_cooldown_and_daily, get_client_ip
+from ..helpers.ratelimit import (
+    check_user_cooldown_and_daily,
+    ensure_rate_limit,
+    ensure_user_cooldown_and_daily,
+    get_client_ip,
+    record_user_cooldown_and_daily,
+)
 from ..helpers.user_display import greeting_for
 from ..helpers.username import username_conflict_as_409
 from ..models.user import UserBase
@@ -433,12 +439,14 @@ def request_account_deletion(
             detail="Cannot send deletion email: no email address on file",
         )
 
-    ensure_user_cooldown_and_daily(
+    # Recorded only once the email went out, so a failed send can be retried right away.
+    limits = dict(
         action="account-deletion-request",
         user_id=user.id,
         cooldown_minutes=ACCOUNT_DELETION_COOLDOWN_MINUTES,
         daily_quota=ACCOUNT_DELETION_DAILY_LIMIT,
     )
+    check_user_cooldown_and_daily(**limits)
 
     token = create_account_deletion_token(user.id, user.email)
     confirmation_url = get_account_deletion_url(token)
@@ -464,6 +472,7 @@ def request_account_deletion(
             detail="email_send_failed",
         ) from exc
 
+    record_user_cooldown_and_daily(**limits)
     log_event(session, action=EventType.USER_DELETE_REQUEST, user_id=user.id, request=request)
 
     return AuthMessageResponse(message="Confirmation email sent")

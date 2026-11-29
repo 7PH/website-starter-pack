@@ -130,6 +130,7 @@ app/backend/tests/test_org_member_privacy.py
 app/backend/tests/test_org_shared_email.py
 app/backend/tests/test_org_country.py
 app/backend/tests/test_null_names.py
+app/backend/tests/test_account_deletion_request.py
 app/backend/tests/test_session_revocation.py
 app/backend/tests/test_invitation_confirmed_email.py
 app/backend/tests/test_org_invite_limits.py
@@ -318,6 +319,7 @@ app/frontend/components/messages/ConversationComposerModal.vue
 app/frontend/components/messages/PageActions.vue
 app/frontend/composables/organizations/useOrganizationForm.ts
 app/frontend/composables/organizations/useOrganizationInvitations.ts
+app/frontend/composables/organizations/useOrgMemberError.ts
 app/frontend/composables/organizations/useOrganizationMembers.ts
 app/frontend/composables/organizations/useOrganizationStatus.ts
 app/frontend/composables/organizations/useOrganizationSubscription.ts

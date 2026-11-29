@@ -77,7 +77,8 @@ async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): Promise
 
                 // For server errors (5xx), show generic message to avoid leaking internal details
                 if (response.status >= 500) {
-                    throw new Error('Server error. Please try again later.');
+                    // Status kept so callers can offer another path (eg support when an email can't be sent).
+                    throw withStatus(new Error('Server error. Please try again later.'), response.status);
                 }
 
                 // For client errors (4xx), try to parse error detail

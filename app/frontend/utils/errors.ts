@@ -14,6 +14,8 @@ export interface ApiError extends Error {
     status?: number;
     /** Seconds from a 429's Retry-After header. */
     retryAfter?: number;
+    /** Stable code from the X-Error-Code header, for an i18n key. */
+    code?: string;
 }
 
 export function withStatus(error: Error, status: number): ApiError {
@@ -30,7 +32,12 @@ export function responseError(message: string, response: Response): ApiError {
     const error = withStatus(new Error(message), response.status);
     const retryAfter = Number(response.headers.get('Retry-After'));
     if (retryAfter > 0) error.retryAfter = retryAfter;
+    error.code = response.headers.get('X-Error-Code') ?? undefined;
     return error;
+}
+
+export function getErrorCode(error: unknown): string | undefined {
+    return error instanceof Error ? (error as ApiError).code : undefined;
 }
 
 export function getRetryAfter(error: unknown): number | undefined {

@@ -1,6 +1,7 @@
 <!-- ⚠️ STARTERPACK CORE — DO NOT MODIFY. This file is managed by the starterpack. -->
 <script setup lang="ts">
 import { requestAccountDeletion } from '~/utils/api/users';
+import { formatWait, getErrorStatus, getRetryAfter } from '~/utils/errors';
 
 const { t } = useI18n();
 const auth = useAuth();
@@ -8,6 +9,7 @@ const { showSuccess, showErrorWithTitle } = useToastHelpers();
 
 const isModalOpen = ref(false);
 const isSending = ref(false);
+const confirmButton = useTemplateRef<{ $el: HTMLElement }>('confirmButton');
 
 async function sendDeletionEmail() {
     isSending.value = true;
@@ -16,13 +18,20 @@ async function sendDeletionEmail() {
         isModalOpen.value = false;
         showSuccess(t('core.account.privacy.requestModal.sentTitle'), t('core.account.privacy.requestModal.sentBody'));
     } catch (error) {
-        // Always direct the user to support so they have a path forward when
-        // the in-app flow can't complete (email outage, rate limit, etc.).
+        // A rate limit says how long to wait; anything else points to support, the way out when the email can't be sent.
+        const wait = getErrorStatus(error) === 429 ? getRetryAfter(error) : undefined;
+        const message = wait
+            ? t('core.errors.tryAgainIn', { wait: formatWait(wait) })
+            : t('core.account.privacy.requestModal.failedBody');
         showErrorWithTitle(
             t('core.account.privacy.requestModal.failedTitle'),
-            error,
+            new Error(message),
             'core.account.privacy.requestModal.failedBody',
         );
+        isSending.value = false;
+        // The loading state disabled the button, which dropped focus.
+        await nextTick();
+        confirmButton.value?.$el?.focus();
     } finally {
         isSending.value = false;
     }
@@ -73,6 +82,7 @@ async function sendDeletionEmail() {
                         @click="isModalOpen = false"
                     />
                     <UButton
+                        ref="confirmButton"
                         color="error"
                         :label="t('core.account.privacy.requestModal.confirm')"
                         :loading="isSending"

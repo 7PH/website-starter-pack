@@ -14,3 +14,8 @@ class InvalidTokenException(HTTPException):
                 "WWW-Authenticate": "Bearer error='invalid_token'"
             },  # The client can use this header to know that the token is invalid
         )
+
+
+def coded_error(status_code: int, code: str, detail: str) -> HTTPException:
+    """An HTTPException the frontend can translate: `X-Error-Code` is stable, `detail` stays English for logs."""
+    return HTTPException(status_code=status_code, detail=detail, headers={"X-Error-Code": code})

@@ -34,13 +34,20 @@ export function useAccountActions() {
     ): Promise<boolean> {
         try {
             const result = await op();
-            showSuccess(t(successKey));
+            // An empty key lets onSuccess show its own message.
+            if (successKey) showSuccess(t(successKey));
             onSuccess?.(result);
             return true;
         } catch (error) {
-            const mapped = { ...DEFAULT_STATUS_KEYS, ...statusKeys }[getErrorStatus(error) ?? 0];
-            const wait = getErrorStatus(error) === 429 ? getRetryAfter(error) : undefined;
-            const message = wait ? t('core.errors.tryAgainIn', { wait: formatWait(wait) }) : mapped && t(mapped);
+            const status = getErrorStatus(error) ?? 0;
+            const mapped = { ...DEFAULT_STATUS_KEYS, ...statusKeys }[status];
+            const wait = status === 429 ? getRetryAfter(error) : undefined;
+            const waitText = wait ? formatWait(wait) : '';
+            // A call's own 429 key beats the generic "try again in", and gets the wait too.
+            const message =
+                statusKeys?.[status] || !wait
+                    ? mapped && t(mapped, { wait: waitText })
+                    : t('core.errors.tryAgainIn', { wait: waitText });
             if (onError) {
                 onError(message || getErrorMessage(error, t(errorKey)), getErrorStatus(error));
             } else if (message) {
@@ -147,10 +154,11 @@ export function useAccountActions() {
     async function sendVerificationEmail(): Promise<boolean> {
         return withToast(
             () => authApi.sendVerificationEmail(),
-            'core.auth.verificationEmailSent',
+            '',
             'core.errors.generic',
-            undefined,
-            { 400: 'core.account.email.alreadyVerified' },
+            () => showSuccess(t('core.auth.verificationEmailSentTo', { email: auth.user?.email ?? '' })),
+            // Sign-up already sent one and started the cooldown.
+            { 400: 'core.account.email.alreadyVerified', 429: 'core.auth.verificationAlreadySent' },
         );
     }
 

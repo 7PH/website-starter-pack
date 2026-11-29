@@ -142,10 +142,22 @@ def ensure_user_cooldown_and_daily(
     The daily bucket is namespaced as ``f"{action}-daily"`` so cooldown and daily
     counters never collide.
     """
-    ensure_rate_limit(action=action, quota=1, key=str(user_id), duration_minutes=cooldown_minutes)
-    ensure_rate_limit(
-        action=f"{action}-daily",
-        quota=daily_quota,
-        key=str(user_id),
-        duration_minutes=60 * 24,
-    )
+    for bucket, quota, minutes in _cooldown_and_daily(action, cooldown_minutes, daily_quota):
+        ensure_rate_limit(action=bucket, quota=quota, key=str(user_id), duration_minutes=minutes)
+
+
+def _cooldown_and_daily(action: str, cooldown_minutes: int, daily_quota: float) -> list[tuple[str, float, int]]:
+    return [(action, 1, cooldown_minutes), (f"{action}-daily", daily_quota, 60 * 24)]
+
+
+def check_user_cooldown_and_daily(*, action: str, user_id: int, cooldown_minutes: int, daily_quota: float) -> None:
+    """Like :func:`ensure_user_cooldown_and_daily` without using quota: record it with
+    :func:`record_user_cooldown_and_daily` once the action worked, so a failed send can be retried."""
+    for bucket, quota, minutes in _cooldown_and_daily(action, cooldown_minutes, daily_quota):
+        if wait := rate_limit_wait(bucket, quota, str(user_id), minutes):
+            raise too_many_requests(wait)
+
+
+def record_user_cooldown_and_daily(*, action: str, user_id: int, cooldown_minutes: int, daily_quota: float) -> None:
+    for bucket, quota, minutes in _cooldown_and_daily(action, cooldown_minutes, daily_quota):
+        rate_limit_wait(bucket, quota, str(user_id), minutes, True)

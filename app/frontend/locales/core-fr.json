@@ -54,7 +54,9 @@
             "hidePassword": "Masquer le mot de passe",
             "showPassword": "Afficher le mot de passe",
             "passwordResetTitle": "Réinitialisation du mot de passe",
-            "loginInstead": "Me connecter plutôt"
+            "loginInstead": "Me connecter plutôt",
+            "verificationEmailSentTo": "E-mail de vérification envoyé à {email}",
+            "verificationAlreadySent": "Nous vous avons déjà envoyé un e-mail de vérification. Regardez dans votre boîte de réception et vos spams, ou demandez-en un nouveau dans {wait}."
         },
         "user": {
             "display": {
@@ -407,7 +409,16 @@
             "invitationConfirmEmail": "Confirmez votre adresse e-mail pour accepter cette invitation.",
             "invitedByExpires": "Invitation de {name} · expire le {date}",
             "invitationExpires": "Expire le {date}",
-            "contactEmailLine": "E-mail de contact : {email}"
+            "contactEmailLine": "E-mail de contact : {email}",
+            "errors": {
+                "email_unconfirmed": "Confirmez votre adresse e-mail avant d'inviter des membres.",
+                "already_member": "{email} est déjà membre.",
+                "already_invited": "Une invitation est déjà en attente pour {email}.",
+                "pending_limit": "Trop d'invitations en attente. Annulez-en ou attendez les réponses.",
+                "member_limit": "L'organisation est complète ({max} membres, invitations en attente comprises).",
+                "user_org_limit": "{email} a atteint le nombre maximum d'organisations.",
+                "user_not_found": "Impossible d'ajouter {email}. Vérifiez l'adresse."
+            }
         },
         "theme": {
             "light": "Mode clair",

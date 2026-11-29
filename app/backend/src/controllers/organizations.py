@@ -47,6 +47,7 @@ from ..helpers import stripe as stripe_helper
 from ..helpers.auth import get_current_admin, get_current_nonmanaged_user, get_current_user
 from ..helpers.db import get_session
 from ..helpers.email import send_organization_invitation_email
+from ..helpers.exception import coded_error
 from ..helpers.ratelimit import ensure_rate_limit
 from ..helpers.redirects import validate_redirect_url as _validate_redirect_url
 from ..helpers.user_display import display_for
@@ -484,34 +485,22 @@ def add_member(
     # Find user by email - use same message whether user exists or not (security)
     target_user = get_user_by_email(session, member_data.email)
     if not target_user:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Unable to add member. Please verify the email address.",
-        )
+        raise coded_error(400, "user_not_found", "Unable to add member. Please verify the email address.")
 
     # Check if already a member
     existing = get_user_org_membership(session, target_user.id, org.id)
     if existing:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="User is already a member of this organization",
-        )
+        raise coded_error(409, "already_member", "User is already a member of this organization")
 
     # Check max orgs per user
     user_org_count = count_user_organizations(session, target_user.id)
     if user_org_count >= ORG_MAX_PER_USER:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"User has reached the maximum of {ORG_MAX_PER_USER} organization(s)",
-        )
+        raise coded_error(400, "user_org_limit", f"User has reached the maximum of {ORG_MAX_PER_USER} organization(s)")
 
     # Check max members per org
     org_member_count = count_organization_members(session, org.id)
     if org_member_count >= ORG_MAX_MEMBERS:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Organization has reached the maximum of {ORG_MAX_MEMBERS} member(s)",
-        )
+        raise coded_error(400, "member_limit", f"Organization has reached the maximum of {ORG_MAX_MEMBERS} member(s)")
 
     # Add member
     membership = add_organization_member(session, target_user.id, org.id, is_admin=member_data.is_admin)
@@ -907,34 +896,28 @@ def create_invitation(
     if org.deleted_at is not None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Organization is deleted")
     if not user.email_confirmed:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN, detail="Confirm your email address before inviting members"
-        )
+        raise coded_error(403, "email_unconfirmed", "Confirm your email address before inviting members")
 
     existing_user = get_user_by_email(session, invitation_data.email)
     if existing_user and get_user_org_membership(session, existing_user.id, org.id):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="User is already a member of this organization",
-        )
+        raise coded_error(409, "already_member", "User is already a member of this organization")
 
     if invitations_crud.get_pending_invitation(session, org.id, invitation_data.email):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="An invitation is already pending for this email",
-        )
+        raise coded_error(409, "already_invited", "An invitation is already pending for this email")
 
     pending_count = invitations_crud.count_org_pending_invitations(session, org.id)
     if pending_count >= MAX_PENDING_INVITES_PER_ORG:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Organization has reached the maximum of {MAX_PENDING_INVITES_PER_ORG} pending invitations",
+        raise coded_error(
+            400,
+            "pending_limit",
+            f"Organization has reached the maximum of {MAX_PENDING_INVITES_PER_ORG} pending invitations",
         )
     # Pending invitations hold a seat, or accepting them all could overflow the org.
     if count_organization_members(session, org.id) + pending_count >= ORG_MAX_MEMBERS:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Organization has reached the maximum of {ORG_MAX_MEMBERS} member(s), pending invitations included",
+        raise coded_error(
+            400,
+            "member_limit",
+            f"Organization has reached the maximum of {ORG_MAX_MEMBERS} member(s), pending invitations included",
         )
 
     # Last, so a refused request doesn't use up quota.
