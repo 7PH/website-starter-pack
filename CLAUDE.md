@@ -74,7 +74,7 @@ Sub-apps can replace core components via `config/component-overrides.ts`. Overri
 `/` → Frontend, `/api/*` → Backend (prefix stripped), Subdomains: `static.*`, `adminer.*`
 
 ### Email templates
-`app/backend/src/templates/email/` is synced from the starterpack. To translate or rebrand an email, put a file with the same name in the app-owned `app/backend/src/templates_app/email/`; it wins over the core one. Add `<name>.subject` there to override the subject line (Jinja, same context as the body).
+`app/backend/src/templates/email/` is synced from the starterpack. To translate or rebrand an email, put a file with the same name in the app-owned `app/backend/src/templates_app/email/`; it wins over the core one. Add `<name>.subject` there to override the subject line (Jinja, same context as the body). A `<name>_<locale>` file (eg `password_reset_fr.txt`, locale from `DEFAULT_LOCALE`) wins over `<name>`, for bodies and subjects.
 
 ### CMS mode
 `CMS_ENABLED` (off by default, also read at frontend build time): a site its client edits. Guide in README "CMS mode".

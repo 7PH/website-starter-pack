@@ -46,6 +46,8 @@ MAILGUN_API_BASEURL = f"https://api.eu.mailgun.net/v3/{MAILGUN_DOMAIN}"
 
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "")
 APP_NAME = os.environ.get("APP_NAME", "App")
+# The app's language (same setting as the frontend's): `<name>_<locale>` templates win over `<name>`.
+EMAIL_LOCALE = os.environ.get("DEFAULT_LOCALE", "").strip()
 
 # Initialize Jinja2 template environment. `templates/email/` is synced from the starterpack, so apps
 # translate or rebrand a template by putting a file of the same name in the app-owned `templates_app/email/`.
@@ -72,6 +74,15 @@ def _render_template(template_name: str, /, **context) -> str | None:
     except TemplateNotFound:
         return None
     return template.render({"public_url": PUBLIC_URL, "app_name": APP_NAME, **context})
+
+
+def _render_localized(basename: str, extension: str, context: dict) -> str | None:
+    """Render `<basename>_<EMAIL_LOCALE>.<extension>`, else `<basename>.<extension>`."""
+    if EMAIL_LOCALE:
+        rendered = _render_template(f"{basename}_{EMAIL_LOCALE}.{extension}", **context)
+        if rendered is not None:
+            return rendered
+    return _render_template(f"{basename}.{extension}", **context)
 
 
 def send_email(
@@ -153,9 +164,9 @@ def _send_templated_email(
     where shipping a plain-text default would be wrong (e.g. account deletion).
     """
     # An optional `<name>.subject` template (usually app-owned) overrides the built-in English subject.
-    subject = (_render_template(f"{template_basename}.subject", **context) or "").strip() or subject
-    html_body = _render_template(f"{template_basename}.html", **context)
-    text_body = _render_template(f"{template_basename}.txt", **context)
+    subject = (_render_localized(template_basename, "subject", context) or "").strip() or subject
+    html_body = _render_localized(template_basename, "html", context)
+    text_body = _render_localized(template_basename, "txt", context)
     if text_body is None:
         if text_fallback is None:
             raise RuntimeError(f"{template_basename} email template is missing")

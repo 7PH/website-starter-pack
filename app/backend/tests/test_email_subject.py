@@ -30,3 +30,19 @@ def test_subject_template_overrides_and_renders_context(monkeypatch):
 def test_blank_subject_template_falls_back(monkeypatch):
     sent = _send(monkeypatch, {"password_reset.txt": "Body", "password_reset.subject": "  \n"})
     assert sent["subject"] == "Reset Your Password"
+
+
+def test_locale_templates_win_and_fall_back(monkeypatch):
+    monkeypatch.setattr(email_module, "EMAIL_LOCALE", "fr")
+    sent = _send(
+        monkeypatch,
+        {"password_reset.txt": "Body", "password_reset_fr.txt": "Corps", "password_reset_fr.subject": "Sujet"},
+    )
+    assert (sent["body"], sent["subject"]) == ("Corps", "Sujet")
+    assert "html_body" not in sent or sent["html_body"] is None
+
+
+def test_no_locale_templates_use_the_default(monkeypatch):
+    monkeypatch.setattr(email_module, "EMAIL_LOCALE", "fr")
+    sent = _send(monkeypatch, {"password_reset.txt": "Body"})
+    assert (sent["body"], sent["subject"]) == ("Body", "Reset Your Password")
