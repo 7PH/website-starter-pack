@@ -227,7 +227,7 @@ function getSenderName(message: MessageRead): string {
 }
 
 .messages-inner {
-    @apply py-4 space-y-4;
+    @apply p-4 space-y-4;
 }
 
 .message {
@@ -238,13 +238,15 @@ function getSenderName(message: MessageRead): string {
     @apply justify-end;
 }
 
+/* Sized to the content, so a short message gets a short bubble. */
 .message-bubble {
-    @apply w-[80%] rounded-lg p-3;
+    @apply w-fit max-w-[80%] rounded-lg p-3;
     @apply bg-gray-100 dark:bg-gray-800;
 }
 
+/* From the primary color itself: a shade like primary-100 is empty when the app's color doesn't define it. */
 .own-message .message-bubble {
-    @apply bg-primary-100 dark:bg-primary-900/30;
+    @apply bg-primary/10 dark:bg-primary/20;
 }
 
 .message-header {
