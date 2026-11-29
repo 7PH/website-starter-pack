@@ -4,8 +4,12 @@
  * Provides methods to initiate OAuth flow and handle callbacks.
  */
 
+import { safeRedirect } from '~/utils/redirect';
+
 // Storage key for OAuth state (CSRF protection)
 const OAUTH_STATE_KEY = 'oauth_state';
+// Where to land after Google: the trip through Google (and the native browser on Capacitor) loses the URL.
+const OAUTH_REDIRECT_KEY = 'oauth_redirect';
 
 export function useOAuth() {
     const api = useApi();
@@ -41,14 +45,17 @@ export function useOAuth() {
      * (`disallowed_useragent`). The wrapper is expected to forward the
      * deep-link callback to `/oauth/callback?code=...&state=...` in the
      * webview, where `handleOAuthCallback` takes over.
+     *
+     * @param redirect - Where to land once signed in (a same-origin path, else "/")
      */
-    async function startGoogleOAuth(): Promise<void> {
+    async function startGoogleOAuth(redirect: string = '/'): Promise<void> {
         try {
             const response = await api.get<OAuthUrlResponse>('/oauth/google/url');
 
             // Save state to localStorage for CSRF validation on callback
             if (import.meta.client) {
                 localStorage.setItem(OAUTH_STATE_KEY, response.state);
+                localStorage.setItem(OAUTH_REDIRECT_KEY, safeRedirect(redirect));
             }
 
             const bridge = useNativeBridge();
@@ -104,13 +111,25 @@ export function useOAuth() {
     function clearOAuthState(): void {
         if (import.meta.client) {
             localStorage.removeItem(OAUTH_STATE_KEY);
+            localStorage.removeItem(OAUTH_REDIRECT_KEY);
         }
+    }
+
+    /**
+     * Where to go after a successful callback (saved by `startGoogleOAuth`), and forget it.
+     */
+    function takeOAuthRedirect(): string {
+        if (!import.meta.client) return '/';
+        const redirect = safeRedirect(localStorage.getItem(OAUTH_REDIRECT_KEY));
+        localStorage.removeItem(OAUTH_REDIRECT_KEY);
+        return redirect;
     }
 
     return {
         getOAuthStatusResponse,
         isGoogleOAuthEnabled,
         startGoogleOAuth,
+        takeOAuthRedirect,
         handleOAuthCallback,
         clearOAuthState,
     };

@@ -3,7 +3,7 @@
 /**
  * OAuth callback page.
  * Handles the redirect from OAuth providers (Google) with the authorization code.
- * Exchanges the code for a JWT token and redirects to the dashboard.
+ * Exchanges the code for a JWT token and returns to where sign-in started.
  */
 
 definePageMeta({
@@ -47,7 +47,7 @@ onMounted(async () => {
         status.value = 'success';
         // Small delay to show success state before redirect
         await new Promise((resolve) => setTimeout(resolve, 500));
-        navigateTo('/');
+        navigateTo(oauth.takeOAuthRedirect());
     } else {
         status.value = 'error';
         errorMessage.value = t('core.oauth.errorCallback');

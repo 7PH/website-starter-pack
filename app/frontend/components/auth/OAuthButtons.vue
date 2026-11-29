@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // ⚠️ STARTERPACK CORE — DO NOT MODIFY. This file is managed by the starterpack.
+import { safeRedirect } from '~/utils/redirect';
 /**
  * OAuth sign-in buttons component.
  * Displays social login options when OAuth is enabled.
@@ -7,6 +8,7 @@
 
 const { t } = useI18n();
 const oauth = useOAuth();
+const route = useRoute();
 
 // Check if OAuth is enabled
 const oauthEnabled = ref(false);
@@ -18,7 +20,9 @@ onMounted(async () => {
 
 async function handleGoogleClick() {
     isLoading.value = true;
-    await oauth.startGoogleOAuth();
+    // The login page carries its target in ?redirect; anywhere else (the auth modal) comes back to this page.
+    const redirect = route.query.redirect ?? (route.path === '/login' ? '/' : route.fullPath);
+    await oauth.startGoogleOAuth(safeRedirect(redirect));
     // Note: If OAuth starts successfully, user will be redirected away
     // If there's an error, isLoading will remain true briefly before error shows
     isLoading.value = false;

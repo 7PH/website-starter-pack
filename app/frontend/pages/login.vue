@@ -1,5 +1,6 @@
 <!-- ⚠️ STARTERPACK CORE — DO NOT MODIFY. This file is managed by the starterpack. -->
 <script setup lang="ts">
+import { safeRedirect } from '~/utils/redirect';
 definePageMeta({
     layout: 'auth',
 });
@@ -39,7 +40,7 @@ const {
 } = useAuthForms();
 
 function redirectAfterAuth() {
-    navigateTo((route.query.redirect as string) || '/');
+    navigateTo(safeRedirect(route.query.redirect));
 }
 
 const signupMetadataRef = ref<{ validate: () => boolean } | null>(null);

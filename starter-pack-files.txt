@@ -230,6 +230,7 @@ app/frontend/utils/admin-nav.ts
 app/frontend/utils/bug-report.ts
 app/frontend/utils/errors.ts
 app/frontend/utils/formatters.ts
+app/frontend/utils/redirect.ts
 app/frontend/utils/countries.ts
 app/frontend/utils/organization-link.ts
 app/frontend/utils/name-import.ts
@@ -389,6 +390,7 @@ app/frontend/tests/i18n-alignment.test.ts
 app/frontend/tests/markdown.test.ts
 app/frontend/tests/schema.test.ts
 app/frontend/tests/useCanonical.test.ts
+app/frontend/tests/redirect.test.ts
 app/frontend/tests/cms.test.ts
 app/frontend/tests/admin-nav.test.ts
 app/frontend/tests/useBreadcrumb.test.ts
