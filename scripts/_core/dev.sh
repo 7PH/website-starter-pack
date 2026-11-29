@@ -17,6 +17,9 @@ fi
 
 HEALTHCHECK_URL="${PUBLIC_URL:-http://localhost}/api/v1/healthcheck"
 
+# Bind-mounted and written by the non-root backend: Docker would create missing ones as root.
+mkdir -p backups static
+
 docker compose --profile dev up -d --build
 bash "$SCRIPT_DIR/wait-for-services.sh" --url "$HEALTHCHECK_URL" --timeout 60
 bash "$SCRIPT_DIR/print-dev-banner.sh" --mode dev

@@ -89,6 +89,12 @@ def _pg_env() -> tuple[dict[str, str], str, str, str]:
     )
 
 
+def backups_writable() -> bool:
+    """Whether backups can be written (the dir is created on the first one if missing)."""
+    target = BACKUP_DIR if BACKUP_DIR.exists() else BACKUP_DIR.parent
+    return os.access(target, os.W_OK)
+
+
 def get_backup_files() -> list[BackupInfo]:
     """Get list of backup files with metadata, newest first."""
     if not BACKUP_DIR.exists():
@@ -271,7 +277,13 @@ def list_backups(
 ):
     """List all database backups."""
     backups = get_backup_files()
-    return BackupListResponse(items=backups, total=len(backups))
+    automatic = TAG_COMMENTS[BackupTag.automatic]
+    return BackupListResponse(
+        items=backups,
+        total=len(backups),
+        writable=backups_writable(),
+        last_automatic_at=next((b.created_at for b in backups if b.comment == automatic), None),
+    )
 
 
 @router.post("", response_model=BackupInfo, status_code=status.HTTP_201_CREATED)

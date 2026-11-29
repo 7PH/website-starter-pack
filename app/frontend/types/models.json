@@ -572,6 +572,24 @@
         "total": {
           "title": "Total",
           "type": "integer"
+        },
+        "writable": {
+          "default": true,
+          "title": "Writable",
+          "type": "boolean"
+        },
+        "last_automatic_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Automatic At"
         }
       },
       "required": [

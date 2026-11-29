@@ -58,6 +58,13 @@ const {
     refresh,
 } = await useAsyncData<BackupListResponse>('admin-backups', () => api.get('/admin/backups'), { server: false });
 
+// Daily backups: past a day and a bit without one, the schedule is failing.
+const STALE_AFTER_MS = 26 * 3600 * 1000;
+const automaticStale = computed(() => {
+    const last = backupsData.value?.last_automatic_at;
+    return !!last && Date.now() - new Date(last).getTime() > STALE_AFTER_MS;
+});
+
 function formatSize(bytes: number): string {
     if (bytes < 1024) return `${bytes} B`;
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -183,6 +190,23 @@ async function executeRestore() {
             </template>
         </AdminPageHeader>
 
+        <UAlert
+            v-if="backupsData && !backupsData.writable"
+            color="error"
+            variant="subtle"
+            icon="i-lucide-hard-drive"
+            title="Backups can't be saved"
+            description="The backend can't write to the backups folder, so every backup fails. On the host, give the folder to the user the app runs as (eg sudo chown -R $USER backups), then restart."
+        />
+        <UAlert
+            v-else-if="automaticStale"
+            color="warning"
+            variant="subtle"
+            icon="i-lucide-clock-alert"
+            title="No automatic backup in over a day"
+            description="The daily backup is failing. Check the backend logs for the error."
+        />
+
         <div
             v-if="backupsData"
             class="flex flex-wrap items-center gap-3.5 rounded-xl border border-default bg-default px-4.5 py-3.5"
@@ -191,6 +215,12 @@ async function executeRestore() {
                 <span class="text-[13px] text-muted">Latest backup</span>
                 <span class="text-[15px] font-extrabold text-highlighted">
                     {{ backupsData.items[0] ? formatCreated(backupsData.items[0].created_at) : 'None yet' }}
+                </span>
+            </div>
+            <div class="flex min-w-40 flex-1 flex-col gap-0.5">
+                <span class="text-[13px] text-muted">Last automatic backup</span>
+                <span class="text-[15px] font-extrabold text-highlighted">
+                    {{ backupsData.last_automatic_at ? formatCreated(backupsData.last_automatic_at) : 'None yet' }}
                 </span>
             </div>
             <div class="flex min-w-45 flex-col gap-1.5">

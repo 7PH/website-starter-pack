@@ -33,6 +33,9 @@ class BackupListResponse(BaseModel):
 
     items: list[BackupInfo]
     total: int
+    # False when the backend can't write the backups dir: every backup fails until it's fixed.
+    writable: bool = True
+    last_automatic_at: datetime | None = None
 
 
 class RestoreRequest(BaseModel):

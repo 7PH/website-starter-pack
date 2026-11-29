@@ -17,6 +17,9 @@ fi
 
 HEALTHCHECK_URL="${PUBLIC_URL:-http://localhost}/api/v1/healthcheck"
 
+# Bind-mounted and written by the non-root backend: Docker would create missing ones as root.
+mkdir -p backups static
+
 # Built first: some Compose versions decide what to recreate before `up --build` finishes building, and keep the old containers
 docker compose --profile prod build
 docker compose --profile prod up -d

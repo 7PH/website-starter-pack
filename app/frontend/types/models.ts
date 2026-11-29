@@ -217,6 +217,8 @@ export type MediaFilename = string | null;
 export type MediaSize = number | null;
 export type Items2 = BackupInfo[];
 export type Total2 = number;
+export type Writable = boolean;
+export type LastAutomaticAt = string | null;
 export type Url = string;
 export type IsPremium3 = boolean;
 export type Plan = string | null;
@@ -842,6 +844,8 @@ export interface BackupInfo {
 export interface BackupListResponse {
   items: Items2;
   total: Total2;
+  writable?: Writable;
+  last_automatic_at?: LastAutomaticAt;
 }
 /**
  * Response from billing portal endpoint.

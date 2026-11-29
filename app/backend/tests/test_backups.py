@@ -209,3 +209,22 @@ class TestFlagOn:
         name = _make_db_backup(backup_dir, "2026-01-01_04-00-00", 1000)
         backups.restore_backup(name, RestoreRequest(confirm_filename=name), admin=ADMIN)
         assert (media_dir / "media" / "1" / "480.webp").read_bytes() == b"photo"
+
+
+def test_list_reports_last_automatic_backup_and_writability(dirs, cms_off):
+    backups.run_backup(tag=BackupTag.automatic)
+    backups.run_backup(tag=BackupTag.manual)
+    listed = backups.list_backups(admin=ADMIN)
+    assert listed.writable is True
+    automatic = next(b for b in listed.items if b.comment == "Automatic backup")
+    assert listed.last_automatic_at == automatic.created_at
+
+
+def test_unwritable_backup_dir_is_reported(dirs):
+    backup_dir, _ = dirs
+    backup_dir.mkdir()
+    backup_dir.chmod(0o500)
+    try:
+        assert backups.list_backups(admin=ADMIN).writable is False
+    finally:
+        backup_dir.chmod(0o700)
