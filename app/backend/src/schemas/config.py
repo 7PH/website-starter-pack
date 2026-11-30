@@ -18,6 +18,7 @@ class CoreBackendConfig(BaseModel):
     # Limits & validation
     password_min_length: int
     org_max_per_user: int
+    org_create_per_user_per_day: int = 5
     org_max_members: int
     org_invitation_expiry_days: int
     managed_account_group_max_per_user: int

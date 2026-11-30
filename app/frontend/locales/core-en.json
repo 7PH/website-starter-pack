@@ -417,7 +417,8 @@
                 "pending_limit": "Too many pending invitations. Cancel some or wait for answers.",
                 "member_limit": "The organization is full ({max} members, pending invitations included).",
                 "user_org_limit": "{email} has reached the maximum number of organizations.",
-                "user_not_found": "Couldn't add {email}. Check the address."
+                "user_not_found": "Couldn't add {email}. Check the address.",
+                "org_create_limit": "You can create up to {max} organizations a day. Try again in {wait}."
             }
         },
         "theme": {
