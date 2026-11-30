@@ -22,10 +22,11 @@ const { uiLocale } = useAppLocale();
             <ImpersonationBanner />
             <component :is="PageHeader" />
             <!-- The footer scrolls with the page: pinned, it took a band of every screen. Still at the bottom on a short page. -->
+            <!-- relative: absolutely positioned descendants (eg an sr-only label) must be clipped by this scroll container, or they make the page itself scroll. -->
             <main
                 id="main-content"
                 tabindex="-1"
-                class="flex flex-1 min-h-0 flex-col overflow-y-auto overflow-x-hidden outline-none"
+                class="relative flex flex-1 min-h-0 flex-col overflow-y-auto overflow-x-hidden outline-none"
             >
                 <div class="flex flex-1 flex-col">
                     <!-- error.vue fills the slot, routes get the page. -->

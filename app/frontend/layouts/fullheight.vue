@@ -21,10 +21,11 @@ const { uiLocale } = useAppLocale();
             <UiSkipLink />
             <ImpersonationBanner />
             <component :is="PageHeader" />
+            <!-- relative: absolutely positioned descendants (eg an sr-only label) must be clipped by this scroll container, or they make the page itself scroll. -->
             <main
                 id="main-content"
                 tabindex="-1"
-                class="flex-1 min-h-0 flex flex-col overflow-y-auto overflow-x-hidden outline-none"
+                class="relative flex-1 min-h-0 flex flex-col overflow-y-auto overflow-x-hidden outline-none"
             >
                 <NuxtPage />
             </main>

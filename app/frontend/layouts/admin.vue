@@ -132,10 +132,11 @@ onMounted(() => {
                     </div>
                 </aside>
 
+                <!-- relative: absolutely positioned descendants (eg an sr-only label) must be clipped by this scroll container, or they make the page itself scroll. -->
                 <main
                     id="main-content"
                     tabindex="-1"
-                    class="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto p-4 md:px-8 md:py-7 outline-none"
+                    class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto p-4 md:px-8 md:py-7 outline-none"
                 >
                     <NuxtPage />
                 </main>
