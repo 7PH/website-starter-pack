@@ -1,5 +1,6 @@
 <!-- ⚠️ STARTERPACK CORE — DO NOT MODIFY. This file is managed by the starterpack. -->
 <script setup lang="ts">
+import { formatWait, getErrorCode, getRetryAfter } from '~/utils/errors';
 import OrganizationsCreateModalDefault from '~/components/organizations/CreateModal.vue';
 import OrganizationsPageActionsDefault from '~/components/organizations/PageActions.vue';
 
@@ -12,6 +13,7 @@ const modal = useModalStore();
 const router = useRouter();
 const { t } = useI18n();
 const { showSuccess, showError } = useToastHelpers();
+const backendConfig = useBackendConfig();
 const config = useRuntimeConfig();
 
 const {
@@ -50,7 +52,15 @@ async function createOrganization(formData: {
         await auth.refreshToken();
         router.push(organizationLink(newOrg.id));
     } catch (error: unknown) {
-        showError(error, 'core.organizations.createFailed');
+        const wait = getRetryAfter(error);
+        const dailyLimit =
+            getErrorCode(error) === 'org_create_limit'
+                ? t('core.organizations.errors.org_create_limit', {
+                      max: backendConfig.config?.org_create_per_user_per_day,
+                      wait: wait ? formatWait(wait) : '',
+                  })
+                : undefined;
+        showError(dailyLimit ? new Error(dailyLimit) : error, 'core.organizations.createFailed');
     } finally {
         isCreating.value = false;
     }

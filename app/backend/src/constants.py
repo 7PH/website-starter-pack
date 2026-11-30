@@ -38,6 +38,8 @@ USER_STRIPE_PRICE_IDS = [p.strip() for p in os.environ.get("USER_STRIPE_PRICE_ID
 # Organizations
 ORGANIZATIONS_ENABLED = os.environ.get("ORGANIZATIONS_ENABLED", "false").lower() == "true"
 ORG_MAX_PER_USER = int(os.environ.get("ORG_MAX_PER_USER", "1"))
+# Creating an org and deleting it again would otherwise reset any per-org quota.
+ORG_CREATE_PER_USER_PER_DAY = int(os.environ.get("ORG_CREATE_PER_USER_PER_DAY", "5"))
 ORG_MAX_MEMBERS = int(os.environ.get("ORG_MAX_MEMBERS", "50"))
 ORG_STRIPE_PRICE_IDS = [p.strip() for p in os.environ.get("ORG_STRIPE_PRICE_IDS", "").split(",") if p.strip()]
 ORG_SELF_SERVICE_SUBSCRIPTIONS = os.environ.get("ORG_SELF_SERVICE_SUBSCRIPTIONS", "true").lower() == "true"

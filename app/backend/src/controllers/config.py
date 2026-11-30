@@ -18,6 +18,7 @@ def get_config() -> BackendConfig:
     return BackendConfig(
         password_min_length=constants.PASSWORD_MIN_LENGTH,
         org_max_per_user=constants.ORG_MAX_PER_USER,
+        org_create_per_user_per_day=constants.ORG_CREATE_PER_USER_PER_DAY,
         org_max_members=constants.ORG_MAX_MEMBERS,
         org_invitation_expiry_days=constants.ORG_INVITATION_EXPIRY_DAYS,
         managed_account_group_max_per_user=constants.MANAGED_ACCOUNT_GROUP_MAX_PER_USER,
