@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 
 from ..constants import (
+    ORG_CREATE_PER_USER_PER_DAY,
     ORG_INVITATION_EXPIRY_DAYS,
     ORG_INVITATIONS_ENABLED,
     ORG_MAX_MEMBERS,
@@ -48,7 +49,7 @@ from ..helpers.auth import get_current_admin, get_current_nonmanaged_user, get_c
 from ..helpers.db import get_session
 from ..helpers.email import send_organization_invitation_email
 from ..helpers.exception import coded_error
-from ..helpers.ratelimit import ensure_rate_limit
+from ..helpers.ratelimit import ensure_rate_limit, rate_limit_wait
 from ..helpers.redirects import validate_redirect_url as _validate_redirect_url
 from ..helpers.user_display import display_for
 from ..models.organization import OrganizationBase, OrganizationInvitationBase, UserOrganizationBase
@@ -297,6 +298,13 @@ def create_new_organization(
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Maximum of {ORG_MAX_PER_USER} organization(s) reached",
+            )
+        # Last check, so a refused request doesn't use up the day's quota.
+        if wait := rate_limit_wait("org-create", ORG_CREATE_PER_USER_PER_DAY, str(user.id), 1440, True):
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=f"You can create up to {ORG_CREATE_PER_USER_PER_DAY} organizations a day",
+                headers={"Retry-After": str(wait), "X-Error-Code": "org_create_limit"},
             )
 
     # Validate custom_data against project schema

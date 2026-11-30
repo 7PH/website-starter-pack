@@ -390,6 +390,11 @@
           "title": "Org Max Per User",
           "type": "integer"
         },
+        "org_create_per_user_per_day": {
+          "default": 5,
+          "title": "Org Create Per User Per Day",
+          "type": "integer"
+        },
         "org_max_members": {
           "title": "Org Max Members",
           "type": "integer"

@@ -129,6 +129,7 @@ app/backend/tests/test_managed_account_groups.py
 app/backend/tests/test_org_member_privacy.py
 app/backend/tests/test_org_shared_email.py
 app/backend/tests/test_org_country.py
+app/backend/tests/test_org_create_limit.py
 app/backend/tests/test_null_names.py
 app/backend/tests/test_account_deletion_request.py
 app/backend/tests/test_session_revocation.py

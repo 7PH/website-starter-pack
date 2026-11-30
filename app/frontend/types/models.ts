@@ -548,6 +548,7 @@ export type Loc = string;
 export type Lastmod = string;
 export type PasswordMinLength = number;
 export type OrgMaxPerUser = number;
+export type OrgCreatePerUserPerDay = number;
 export type OrgMaxMembers = number;
 export type OrgInvitationExpiryDays = number;
 export type ManagedAccountGroupMaxPerUser = number;
@@ -1521,6 +1522,7 @@ export interface CmsSitemapEntry {
 export interface BackendConfig {
   password_min_length: PasswordMinLength;
   org_max_per_user: OrgMaxPerUser;
+  org_create_per_user_per_day?: OrgCreatePerUserPerDay;
   org_max_members: OrgMaxMembers;
   org_invitation_expiry_days: OrgInvitationExpiryDays;
   managed_account_group_max_per_user: ManagedAccountGroupMaxPerUser;
