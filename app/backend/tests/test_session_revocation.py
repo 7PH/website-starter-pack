@@ -90,15 +90,58 @@ def test_deleted_user_token_is_rejected():
 
 def test_impersonation_token_dies_when_admin_is_demoted():
     admin, target = _row(1, is_admin=True), _row(2)
-    token = create_access_token(
-        UserRead.model_validate(admin),
-        token_version=target.token_version,
-        impersonating_as=UserRead.model_validate(target),
-    ).access_token
+    token = _impersonation_token(admin, target)
     with _rows(admin, target):
         assert get_current_user(token, MagicMock()).id == target.id
     admin.is_admin = False
     with _rows(admin, target), pytest.raises(HTTPException):
+        get_current_user(token, MagicMock())
+
+
+def _impersonation_token(admin: UserBase, target: UserBase) -> str:
+    return create_access_token(
+        UserRead.model_validate(admin),
+        token_version=target.token_version,
+        impersonating_as=UserRead.model_validate(target),
+        actor_token_version=admin.token_version,
+    ).access_token
+
+
+def test_impersonation_token_dies_when_admin_sessions_are_revoked():
+    admin, target = _row(1, is_admin=True), _row(2)
+    token = _impersonation_token(admin, target)
+    admin.token_version = 1  # eg the admin changed their password
+    with _rows(admin, target), pytest.raises(HTTPException) as exc:
+        get_current_user(token, MagicMock())
+    assert exc.value.status_code == 401
+
+
+def test_stop_impersonation_needs_a_live_impersonation_token():
+    """Stopping hands back an admin token, so it must check the impersonation token like any request."""
+    from fastapi.routing import APIRoute
+
+    from src.helpers.auth import get_current_user as dependency
+
+    route = next(
+        r
+        for r in admin_controller.router.routes
+        if isinstance(r, APIRoute) and r.endpoint is admin_controller.stop_impersonation
+    )
+    assert dependency in [d.call for d in route.dependant.dependencies]
+
+
+def test_open_as_token_dies_when_owner_sessions_are_revoked():
+    owner, account = _row(1), _row(3)
+    token = create_access_token(
+        UserRead.model_validate(owner),
+        token_version=account.token_version,
+        open_as_managed_account=UserRead.model_validate(account),
+        actor_token_version=owner.token_version,
+    ).access_token
+    with _rows(owner, account):
+        assert get_current_user(token, MagicMock()).id == account.id
+    owner.token_version = 1
+    with _rows(owner, account), pytest.raises(HTTPException):
         get_current_user(token, MagicMock())
 
 
@@ -129,7 +172,7 @@ def test_password_change_revokes_and_returns_fresh_token():
     row = _row(hashed_password="hash")
     with (
         patch.object(users_controller, "get_user_or_404", return_value=row),
-        patch.object(users_controller, "verify_password", return_value=True),
+        patch.object(users_controller, "password_matches", return_value=True),
         patch.object(users_controller, "update_user"),
         patch.object(users_controller, "log_event"),
         patch("src.helpers.auth.build_user_read_with_orgs", return_value=UserRead.model_validate(row)),

@@ -175,6 +175,7 @@ class TestOpenAs:
         with (
             patch("src.controllers.managed_account_groups.get_managed_account", return_value=account),
             patch("src.controllers.managed_account_groups.get_group", return_value=owner_group),
+            patch("src.controllers.managed_account_groups.get_user_or_404", return_value=MagicMock(token_version=0)),
         ):
             result = open_as_account(session=session, user=owner, account_id=100)
 

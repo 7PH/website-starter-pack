@@ -47,6 +47,24 @@ def verify_password(password: str, hashed_password: str) -> bool:
         return False
 
 
+# Wrong passwords per account, whatever the IP: login and every current-password check share the bucket.
+PASSWORD_FAILURES_PER_ACCOUNT = 10
+PASSWORD_FAILURES_WINDOW_MINUTES = 15
+
+
+def password_matches(user: UserBase, password: str | None) -> bool:
+    """`verify_password` for a known account, refused with a 429 after too many recent failures."""
+    from .ratelimit import rate_limit_wait, too_many_requests
+
+    bucket = ("password-failures", PASSWORD_FAILURES_PER_ACCOUNT, str(user.id), PASSWORD_FAILURES_WINDOW_MINUTES)
+    if wait := rate_limit_wait(*bucket):
+        raise too_many_requests(wait)
+    if password and verify_password(password, user.hashed_password or ""):
+        return True
+    rate_limit_wait(*bucket, True)
+    return False
+
+
 def get_token_user(session: Session, payload: dict) -> UserBase:
     """The DB row behind a decoded access token, or 401 when the account is gone or its sessions were revoked."""
     from ..crud.users import get_user_by_id
@@ -56,10 +74,14 @@ def get_token_user(session: Session, payload: dict) -> UserBase:
     # Tokens minted before token_version existed carry no claim and match the column default.
     if not user or user.token_version != data.get("token_version", 0):
         raise InvalidTokenException("Session expired, please sign in again")
-    # An impersonation token dies with the admin rights of whoever started it.
-    if real_admin_id := data.get("real_admin_id"):
-        admin = get_user_by_id(session, real_admin_id)
-        if not admin or not admin.is_admin:
+    # A token opened by someone else (admin impersonation, owner "open as") also dies with that person's
+    # sessions, and an impersonation token with the admin's rights.
+    actor_id = data.get("real_admin_id") or data.get("parent_user_id")
+    if actor_id:
+        actor = get_user_by_id(session, actor_id)
+        if not actor or actor.token_version != data.get("actor_token_version"):
+            raise InvalidTokenException("Session expired, please sign in again")
+        if data.get("real_admin_id") and not actor.is_admin:
             raise InvalidTokenException("Session expired, please sign in again")
     return user
 
@@ -268,6 +290,7 @@ def create_access_token(
     token_version: int,
     impersonating_as: UserRead | None = None,
     open_as_managed_account: UserRead | None = None,
+    actor_token_version: int | None = None,
 ) -> UserTokenUpdate:
     """
     Create a new JWT access token for the given user.
@@ -280,12 +303,15 @@ def create_access_token(
         token_version: DB token_version of the user the token represents (the target when impersonating / open_as)
         impersonating_as: If set, admin-impersonation token for this user
         open_as_managed_account: If set, owner-initiated "open as" token for this managed account
+        actor_token_version: DB token_version of `user` when impersonating / open_as, required then
     """
     now = datetime.now(UTC)
     exp = now + timedelta(minutes=JWT_ACCESS_TOKEN_EXPIRE_MINUTES)
 
     # When impersonating or open-as, the token represents the target user.
     effective_user = impersonating_as or open_as_managed_account or user
+    if effective_user is not user and actor_token_version is None:
+        raise ValueError("actor_token_version is required for impersonation and open-as tokens")
 
     encoded_data = {
         "id": effective_user.id,
@@ -307,6 +333,8 @@ def create_access_token(
             "real_admin_id": user.id if impersonating_as else None,
             # Owner "open as" marker (group owner opening one of their managed accounts).
             "parent_user_id": user.id if open_as_managed_account else None,
+            # The opener's token_version, so their password change or demotion ends this session too.
+            "actor_token_version": actor_token_version if effective_user is not user else None,
         },
     }
 

@@ -35,10 +35,10 @@ from ..helpers.auth import (
     hash_password,
     issue_jwt_with_orgs,
     oauth2_scheme,
+    password_matches,
     revoke_sessions,
     setup_new_user_stripe,
     sync_existing_user_to_stripe,
-    verify_password,
 )
 from ..helpers.auth_app import pre_login
 from ..helpers.auth_tokens import (
@@ -189,7 +189,7 @@ def login_user(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=invalid_credentials)
 
     hook = pre_login(session, user, password)
-    if hook is False or (hook is None and not verify_password(password, user.hashed_password)):
+    if hook is False or (hook is None and not password_matches(user, password)):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=invalid_credentials)
 
     # Log the login event
@@ -332,7 +332,7 @@ def update_my_password(
     """
     user = get_user_or_404(session, current_user.id)
 
-    if not verify_password(user_change_pwd.old_password, user.hashed_password):
+    if not password_matches(user, user_change_pwd.old_password):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid current password")
 
     if user_change_pwd.old_password == user_change_pwd.new_password:
@@ -371,7 +371,7 @@ def request_email_change(
     user = get_user_or_404(session, current_user.id)
 
     # Verify current password
-    if not verify_password(body.password, user.hashed_password):
+    if not password_matches(user, body.password):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid password")
 
     # Normalize and validate new email
