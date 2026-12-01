@@ -49,6 +49,7 @@ from ..helpers.user_display import greeting_for
 from ..schemas.user import (
     AccountDeletionConfirm,
     AccountDeletionInfo,
+    AccountDeletionTokenRequest,
     AuthMessageResponse,
     EmailChangeConfirm,
     EmailVerificationConfirm,
@@ -291,6 +292,8 @@ def confirm_email_change(
     # Apply the email change
     user.email = new_email
     user.email_confirmed = True  # Already verified by clicking the link
+    # Reset links and sessions issued for the old address end here.
+    revoke_sessions(user)
     update_user(session, user)
 
     sync_existing_user_to_stripe(user)
@@ -306,7 +309,7 @@ def confirm_email_change(
     return AuthMessageResponse(message="Email changed successfully")
 
 
-@router.get(
+@router.post(
     "/account-deletions/info",
     response_model=AccountDeletionInfo,
     status_code=status.HTTP_200_OK,
@@ -314,10 +317,11 @@ def confirm_email_change(
 def account_deletion_info(
     *,
     session: Session = Depends(get_session),
-    token: str,
+    # In the body, not the query string: a URL ends up in server and proxy logs.
+    body: AccountDeletionTokenRequest,
 ):
     """Decode the deletion token and return enough info to render the confirm page."""
-    user, _ = resolve_deletion_token(session, token)
+    user, _ = resolve_deletion_token(session, body.token)
     if user.auth_method == "access_code":
         # Managed accounts can't self-delete; their group owner removes them.
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not available for managed accounts")

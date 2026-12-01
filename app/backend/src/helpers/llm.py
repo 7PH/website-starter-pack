@@ -106,8 +106,9 @@ def _llm_available():
         logger.error("litellm package not installed")
         raise HTTPException(status_code=500, detail="LLM service not configured") from None
     except Exception as e:
-        logger.error(f"LLM call error: {e}")
-        raise HTTPException(status_code=500, detail=f"LLM service error: {e!s}") from e
+        # The provider's message can carry its config (model, endpoint, key hints): logs only, not the client.
+        logger.exception("LLM call error")
+        raise HTTPException(status_code=502, detail="LLM service error") from e
 
 
 def complete(messages: list, model: str | None = None) -> dict:

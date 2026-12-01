@@ -208,6 +208,10 @@ class AccountDeletionInfo(BaseModel):
     email_masked: str
 
 
+class AccountDeletionTokenRequest(BaseModel):
+    token: str
+
+
 class AccountDeletionConfirm(BaseModel):
     """Confirm account deletion with JWT token and optional password."""
 

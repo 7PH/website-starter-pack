@@ -38,7 +38,9 @@ async def lifespan(app: FastAPI):
 
 
 # Create FastAPI app instance
-app = FastAPI(debug=False, lifespan=lifespan)
+# No API docs in prod: they list every route, and Swagger loads its assets from a CDN outside the CSP.
+_docs = {} if not IS_PROD else {"docs_url": None, "redoc_url": None, "openapi_url": None}
+app = FastAPI(debug=False, lifespan=lifespan, **_docs)
 
 # Register scheduled tasks
 register_core_tasks(app)
@@ -101,7 +103,8 @@ async def custom_form_validation_error(request: Request, exc: RequestValidationE
         msg = error["msg"]
         # Remove common request types from the error location
         filtered_loc = loc[1:] if loc[0] in ("body", "query", "path") else loc
-        field_string = ".".join(filtered_loc)  # Format nested fields using dot-notation
+        # Locations mix names and list indexes, eg ("body", 0) for a malformed JSON body.
+        field_string = ".".join(str(p) for p in filtered_loc)
         reformatted_message.append(f"{field_string}: {msg}")
 
     joined = ", ".join(reformatted_message)
