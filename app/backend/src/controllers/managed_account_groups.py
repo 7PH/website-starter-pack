@@ -32,7 +32,7 @@ from ..crud.managed_account_groups import (
     update_managed_account,
 )
 from ..crud.users import soft_delete_user
-from ..helpers.auth import create_access_token, is_premium_effective
+from ..helpers.auth import create_access_token, get_user_or_404, is_premium_effective
 from ..helpers.db import get_session
 from ..helpers.hooks import ManagedAccountSeatGate, fire
 from ..helpers.policies import get_user_with_manage_groups_perm
@@ -354,7 +354,12 @@ def open_as_account(
     # Inherit premium from the owner (i.e. self) so the swapped session sees
     # the same entitlement the manager paid for.
     target.is_premium = is_premium_effective(session, account)
-    return create_access_token(user, token_version=account.token_version, open_as_managed_account=target)
+    return create_access_token(
+        user,
+        token_version=account.token_version,
+        open_as_managed_account=target,
+        actor_token_version=get_user_or_404(session, user.id).token_version,
+    )
 
 
 # ─── public picker ───

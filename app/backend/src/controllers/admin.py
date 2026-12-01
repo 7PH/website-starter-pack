@@ -18,6 +18,7 @@ from ..crud.users import get_user_by_id, is_username_taken, soft_delete_user, up
 from ..helpers.auth import (
     create_access_token,
     get_current_admin,
+    get_current_user,
     get_real_admin_id,
     get_user_or_404,
     revoke_sessions,
@@ -311,7 +312,12 @@ def start_impersonation(
 
     # Create token with impersonation info
     target_user_read = UserRead.model_validate(target_user)
-    token = create_access_token(admin, token_version=target_user.token_version, impersonating_as=target_user_read)
+    token = create_access_token(
+        admin,
+        token_version=target_user.token_version,
+        impersonating_as=target_user_read,
+        actor_token_version=get_user_or_404(session, admin.id).token_version,
+    )
 
     return ImpersonationResponse(
         access_token=token.access_token,
@@ -327,6 +333,8 @@ def stop_impersonation(
     session: Session = Depends(get_session),
     request: Request,
     real_admin_id: int | None = Depends(get_real_admin_id),
+    # Checks the impersonation token itself: revoked, or its admin's sessions revoked, means no admin token back.
+    _current_user: UserRead = Depends(get_current_user),
 ):
     """
     Stop impersonating and return to admin session.
