@@ -358,11 +358,14 @@ def decode_access_token(token: str) -> dict:
     """
     try:
         payload = jwt.decode(token, JWT_SECRET_KEY, algorithms=[JWT_ALGORITHM])
-        return payload
     except jwt.ExpiredSignatureError:
         raise InvalidTokenException("Token has expired") from None
     except jwt.InvalidTokenError:
         raise InvalidTokenException("Invalid token") from None
+    # Email-link tokens share the signing key but carry a `type` and no session claims.
+    if "type" in payload or not isinstance(payload.get("id"), int) or not isinstance(payload.get("data"), dict):
+        raise InvalidTokenException("Invalid token")
+    return payload
 
 
 # ---------------------------------------------------------------------------
