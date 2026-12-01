@@ -38,7 +38,9 @@ async def lifespan(app: FastAPI):
 
 
 # Create FastAPI app instance
-app = FastAPI(debug=False, lifespan=lifespan)
+# No API docs in prod: they list every route, and Swagger loads its assets from a CDN outside the CSP.
+_docs = {} if not IS_PROD else {"docs_url": None, "redoc_url": None, "openapi_url": None}
+app = FastAPI(debug=False, lifespan=lifespan, **_docs)
 
 # Register scheduled tasks
 register_core_tasks(app)
