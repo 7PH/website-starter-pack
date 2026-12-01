@@ -172,7 +172,7 @@ def test_password_change_revokes_and_returns_fresh_token():
     row = _row(hashed_password="hash")
     with (
         patch.object(users_controller, "get_user_or_404", return_value=row),
-        patch.object(users_controller, "verify_password", return_value=True),
+        patch.object(users_controller, "password_matches", return_value=True),
         patch.object(users_controller, "update_user"),
         patch.object(users_controller, "log_event"),
         patch("src.helpers.auth.build_user_read_with_orgs", return_value=UserRead.model_validate(row)),

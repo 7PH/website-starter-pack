@@ -20,9 +20,9 @@ from ..helpers.auth import (
     get_user_or_404,
     hash_password,
     issue_jwt_for_user,
+    password_matches,
     revoke_sessions,
     sync_existing_user_to_stripe,
-    verify_password,
 )
 from ..helpers.auth_tokens import (
     create_email_verification_token,
@@ -352,9 +352,7 @@ def confirm_account_deletion(
 
     # Password users must re-enter their password. OAuth users authenticate
     # by token alone.
-    if user.auth_method == "password" and (
-        not body.password or not verify_password(body.password, user.hashed_password or "")
-    ):
+    if user.auth_method == "password" and not password_matches(user, body.password):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid password")
 
     # Log before anonymization so the original user_id is captured

@@ -47,6 +47,24 @@ def verify_password(password: str, hashed_password: str) -> bool:
         return False
 
 
+# Wrong passwords per account, whatever the IP: login and every current-password check share the bucket.
+PASSWORD_FAILURES_PER_ACCOUNT = 10
+PASSWORD_FAILURES_WINDOW_MINUTES = 15
+
+
+def password_matches(user: UserBase, password: str | None) -> bool:
+    """`verify_password` for a known account, refused with a 429 after too many recent failures."""
+    from .ratelimit import rate_limit_wait, too_many_requests
+
+    bucket = ("password-failures", PASSWORD_FAILURES_PER_ACCOUNT, str(user.id), PASSWORD_FAILURES_WINDOW_MINUTES)
+    if wait := rate_limit_wait(*bucket):
+        raise too_many_requests(wait)
+    if password and verify_password(password, user.hashed_password or ""):
+        return True
+    rate_limit_wait(*bucket, True)
+    return False
+
+
 def get_token_user(session: Session, payload: dict) -> UserBase:
     """The DB row behind a decoded access token, or 401 when the account is gone or its sessions were revoked."""
     from ..crud.users import get_user_by_id
