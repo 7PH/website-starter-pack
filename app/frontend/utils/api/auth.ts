@@ -46,7 +46,7 @@ export async function confirmEmailChange(token: string): Promise<AuthMessageResp
  * Returns whether a password is required and the masked email of the target.
  */
 export async function getAccountDeletionInfo(token: string): Promise<AccountDeletionInfo> {
-    return useApi().get<AccountDeletionInfo>('/account-deletions/info', { token });
+    return useApi().post<AccountDeletionInfo>('/account-deletions/info', { token });
 }
 
 /**
