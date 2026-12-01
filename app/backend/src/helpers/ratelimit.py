@@ -14,6 +14,7 @@ window), matching the old behavior, implemented as one atomic Lua script so a
 crash between commands can never leave a counter without its TTL.
 """
 
+import ipaddress
 import os
 import time
 import uuid
@@ -65,9 +66,20 @@ def get_client_ip(request: Request) -> str:
     """Best-effort client IP for rate-limit keys, falling back to 'unknown'.
 
     Prefers `request.state.real_ip` (set by RealIPMiddleware) so rate limits
-    bucket on the actual end user when behind a trusted reverse proxy.
+    bucket on the actual end user when behind a trusted reverse proxy. IPv6
+    is keyed by its /64: one connection gets a whole /64, so per-address
+    limits would be trivial to rotate around.
     """
-    return get_real_ip(request)
+    ip = get_real_ip(request)
+    try:
+        address = ipaddress.ip_address(ip)
+    except ValueError:
+        return ip
+    if address.version == 6:
+        if address.ipv4_mapped:
+            return str(address.ipv4_mapped)
+        return str(ipaddress.ip_network(f"{address}/64", strict=False))
+    return ip
 
 
 def rate_limit_wait(
