@@ -3,11 +3,12 @@
 """Account-related guards used from controllers."""
 
 from datetime import UTC, datetime, timedelta
+from math import ceil
 
-from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from ..crud.users import get_user_by_id
+from .exception import coded_error
 
 
 def assert_min_account_age(session: Session, user_id: int, min_minutes: int = 10) -> None:
@@ -17,10 +18,14 @@ def assert_min_account_age(session: Session, user_id: int, min_minutes: int = 10
     rate-limited endpoint from the fresh account.
     """
     user = get_user_by_id(session, user_id)
-    if user is None or user.created_at is None:
+    # A confirmed email already shows a real person, and new users often need support right after signup.
+    if user is None or user.created_at is None or user.email_confirmed:
         return
-    if datetime.now(UTC) - user.created_at < timedelta(minutes=min_minutes):
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Account too new — try again in a few minutes.",
+    wait = timedelta(minutes=min_minutes) - (datetime.now(UTC) - user.created_at)
+    if wait > timedelta(0):
+        raise coded_error(
+            429,
+            "account_too_new",
+            "Account too new, try again later.",
+            {"Retry-After": str(max(1, ceil(wait.total_seconds())))},
         )

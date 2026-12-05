@@ -64,11 +64,11 @@ class TestStripUrlQueryInBody:
 class TestAssertMinAccountAge:
     """assert_min_account_age raises 429 for accounts younger than the threshold."""
 
-    def _patch_user(self, monkeypatch, *, minutes_ago: int | None):
+    def _patch_user(self, monkeypatch, *, minutes_ago: int | None, email_confirmed: bool = False):
         from src.helpers import account as account_module
 
         created_at = None if minutes_ago is None else datetime.now(UTC) - timedelta(minutes=minutes_ago)
-        user = SimpleNamespace(created_at=created_at)
+        user = SimpleNamespace(created_at=created_at, email_confirmed=email_confirmed)
         monkeypatch.setattr(account_module, "get_user_by_id", lambda _session, _user_id: user)
 
     def test_rejects_young_account(self, monkeypatch):
@@ -76,6 +76,12 @@ class TestAssertMinAccountAge:
         with pytest.raises(HTTPException) as exc:
             assert_min_account_age(session=None, user_id=1, min_minutes=10)
         assert exc.value.status_code == 429
+        assert exc.value.headers["X-Error-Code"] == "account_too_new"
+        assert 240 < int(exc.value.headers["Retry-After"]) <= 300
+
+    def test_confirmed_email_skips_check(self, monkeypatch):
+        self._patch_user(monkeypatch, minutes_ago=1, email_confirmed=True)
+        assert_min_account_age(session=None, user_id=1, min_minutes=10)
 
     def test_accepts_old_account(self, monkeypatch):
         self._patch_user(monkeypatch, minutes_ago=60)

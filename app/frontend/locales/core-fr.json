@@ -455,6 +455,7 @@
             }
         },
         "messages": {
+            "accountTooNew": "Votre compte vient d'être créé : vous pourrez envoyer des messages dans {wait}.",
             "title": "Messages",
             "subtitle": "Contactez le support et consultez vos conversations",
             "conversations": "conversations",

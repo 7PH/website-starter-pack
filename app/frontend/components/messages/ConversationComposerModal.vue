@@ -3,6 +3,7 @@
 <script lang="ts" setup>
 import * as conversationsApi from '~/utils/api/conversations';
 import { buildAutoSubject, buildBugReportBody, captureContext, type CapturedContext } from '~/utils/bug-report';
+import { formatWait, getErrorCode, getRetryAfter } from '~/utils/errors';
 
 const props = withDefaults(
     defineProps<{
@@ -99,7 +100,11 @@ async function submit() {
         isOpen.value = false;
         router.push(`/messages/${conversation.id}`);
     } catch (error) {
-        showError(error, 'core.messages.createFailed');
+        const wait = getErrorCode(error) === 'account_too_new' ? getRetryAfter(error) : undefined;
+        showError(
+            wait ? new Error(t('core.messages.accountTooNew', { wait: formatWait(wait) })) : error,
+            'core.messages.createFailed',
+        );
     } finally {
         submitting.value = false;
     }
