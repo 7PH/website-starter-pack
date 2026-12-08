@@ -66,10 +66,13 @@ const securityHeaders = Object.fromEntries(
 export default defineNuxtConfig({
     compatibilityDate: '2025-01-01',
 
-    ...(IS_MOBILE_APP && {
-        ssr: false,
-        nitro: { preset: 'static' },
-    }),
+    ...(IS_MOBILE_APP && { ssr: false }),
+
+    nitro: {
+        ...(IS_MOBILE_APP && { preset: 'static' }),
+        // .br/.gz next to each asset, for nginx's brotli_static/gzip_static
+        compressPublicAssets: { gzip: true, brotli: true },
+    },
 
     // Route-specific rules. Sub-app rules (config/route-rules-ext.ts) are
     // spread FIRST so starter's own rules win on conflict.

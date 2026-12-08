@@ -23,7 +23,12 @@ RUN npm install
 # Nitro's server bundling outgrows Node's ~2 GB default heap on larger sub-apps; scoped to the build only.
 RUN NODE_OPTIONS=--max-old-space-size=4096 npm run build
 
-FROM nginx:1.26-alpine3.20-perl AS running-stage
+# Alpine's own nginx: the official image can't load the brotli module (not binary compatible).
+FROM alpine:3.20 AS running-stage
+
+RUN apk add --no-cache nginx nginx-mod-http-brotli && \
+    ln -sf /dev/stdout /var/log/nginx/access.log && \
+    ln -sf /dev/stderr /var/log/nginx/error.log
 
 WORKDIR /usr/share/nginx/html
 
@@ -32,4 +37,5 @@ COPY ./nginx.default.conf /etc/nginx/conf.d/default.conf
 COPY --from=build-stage /app/.output/public /usr/share/nginx/html
 
 EXPOSE 80
+STOPSIGNAL SIGQUIT
 CMD ["nginx", "-g", "daemon off;"]
