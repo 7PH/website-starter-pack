@@ -26,11 +26,12 @@ if [ -z "$DB_CONTAINER" ]; then
 fi
 
 echo "Dumping and compressing database '$APP_DB_NAME' content from container 'db'..."
-docker exec -it "$DB_CONTAINER" sh -c "PGPASSWORD=$APP_DB_PASSWORD pg_dump -U $APP_DB_USER $APP_DB_NAME" | gzip > "$DUMP_FILE.gz"
-
-if [ $? -eq 0 ]; then
+# No -t: it fails without a TTY (eg over ssh in a deploy script). pipefail makes a failed pg_dump fail the pipe, not just gzip.
+set -o pipefail
+if docker exec "$DB_CONTAINER" sh -c "PGPASSWORD=$APP_DB_PASSWORD pg_dump -U $APP_DB_USER $APP_DB_NAME" | gzip > "$DUMP_FILE.gz"; then
   echo "Database dump successfully saved to $DUMP_FILE.gz"
 else
+  rm -f "$DUMP_FILE.gz"
   echo "Database dump failed"
   exit 1
 fi
