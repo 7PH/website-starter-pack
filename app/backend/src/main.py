@@ -101,7 +101,8 @@ async def custom_form_validation_error(request: Request, exc: RequestValidationE
         msg = error["msg"]
         # Remove common request types from the error location
         filtered_loc = loc[1:] if loc[0] in ("body", "query", "path") else loc
-        field_string = ".".join(filtered_loc)  # Format nested fields using dot-notation
+        # Dot-notation; list items have int indexes, eg "tags.0"
+        field_string = ".".join(map(str, filtered_loc))
         reformatted_message.append(f"{field_string}: {msg}")
 
     joined = ", ".join(reformatted_message)
