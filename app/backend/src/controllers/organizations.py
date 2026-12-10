@@ -299,18 +299,22 @@ def create_new_organization(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Maximum of {ORG_MAX_PER_USER} organization(s) reached",
             )
-        # Last check, so a refused request doesn't use up the day's quota.
-        if wait := rate_limit_wait("org-create", ORG_CREATE_PER_USER_PER_DAY, str(user.id), 1440, True):
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail=f"You can create up to {ORG_CREATE_PER_USER_PER_DAY} organizations a day",
-                headers={"Retry-After": str(wait), "X-Error-Code": "org_create_limit"},
-            )
 
     # Validate custom_data against project schema
     custom_data = {}
     if org_data.custom_data:
         custom_data = OrganizationCustomData(**org_data.custom_data).model_dump(exclude_none=True)
+
+    # Last check, so a refused request doesn't use up the day's quota.
+    if not user.is_admin and (
+        wait := rate_limit_wait("org-create", ORG_CREATE_PER_USER_PER_DAY, str(user.id), 1440, True)
+    ):
+        raise coded_error(
+            429,
+            "org_create_limit",
+            f"You can create up to {ORG_CREATE_PER_USER_PER_DAY} organizations a day",
+            {"Retry-After": str(wait)},
+        )
 
     org = create_organization(
         session,
