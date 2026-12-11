@@ -16,6 +16,8 @@ from typing import Any
 
 # Context variable for request ID (thread-safe)
 request_id_var: ContextVar[str | None] = ContextVar("request_id", default=None)
+# "GET /path" of the current request: errors from a dependency's teardown carry no frame pointing at the route.
+request_route_var: ContextVar[str | None] = ContextVar("request_route", default=None)
 
 
 def get_request_id() -> str | None:
@@ -29,6 +31,11 @@ def set_request_id(request_id: str | None = None) -> str:
         request_id = str(uuid.uuid4())[:8]
     request_id_var.set(request_id)
     return request_id
+
+
+def set_request_route(method: str, path: str) -> None:
+    """Set the current request's route in context. Path only: a query string can carry tokens."""
+    request_route_var.set(f"{method} {path}")
 
 
 class JSONFormatter(logging.Formatter):
@@ -46,6 +53,8 @@ class JSONFormatter(logging.Formatter):
         request_id = get_request_id()
         if request_id:
             log_data["request_id"] = request_id
+        if route := request_route_var.get():
+            log_data["route"] = route
 
         # Add exception info if present
         if record.exc_info:
@@ -62,8 +71,8 @@ class StandardFormatter(logging.Formatter):
     """Standard text formatter with request ID support."""
 
     def format(self, record: logging.LogRecord) -> str:
-        request_id = get_request_id()
-        prefix = f"[{request_id}] " if request_id else ""
+        context = " ".join(filter(None, [get_request_id(), request_route_var.get()]))
+        prefix = f"[{context}] " if context else ""
         return f"{prefix}{super().format(record)}"
 
 
