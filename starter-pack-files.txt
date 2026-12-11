@@ -152,6 +152,7 @@ app/backend/tests/test_custom_data_privesc.py
 app/backend/tests/test_soft_delete_user.py
 app/backend/tests/test_cms_pages.py
 app/backend/tests/test_validation_error.py
+app/backend/tests/test_logging.py
 
 # Frontend - Docker & Tooling
 app/frontend/Dockerfile.dev

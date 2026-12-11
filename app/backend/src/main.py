@@ -11,7 +11,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from .constants import IS_PROD
 from .helpers.db import create_db_and_tables
 from .helpers.llm import init_llm
-from .helpers.logging import configure_logging, get_logger, set_request_id
+from .helpers.logging import configure_logging, get_logger, set_request_id, set_request_route
 from .helpers.real_ip import RealIPMiddleware
 from .helpers.security_headers import SecurityHeadersMiddleware
 from .helpers.stripe import init_stripe
@@ -83,10 +83,11 @@ app.add_middleware(RealIPMiddleware)
 
 @app.middleware("http")
 async def request_id_middleware(request: Request, call_next):
-    """Add request ID to context for logging."""
+    """Add request ID and route to context for logging."""
     # Use X-Request-ID header if provided, otherwise generate one
     request_id = request.headers.get("X-Request-ID")
     set_request_id(request_id)
+    set_request_route(request.method, request.url.path)
     response = await call_next(request)
     return response
 
