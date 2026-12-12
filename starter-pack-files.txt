@@ -395,6 +395,7 @@ app/frontend/tests/i18n-alignment.test.ts
 app/frontend/tests/markdown.test.ts
 app/frontend/tests/schema.test.ts
 app/frontend/tests/useCanonical.test.ts
+app/frontend/tests/auth-store.test.ts
 app/frontend/tests/redirect.test.ts
 app/frontend/tests/cms.test.ts
 app/frontend/tests/admin-nav.test.ts
