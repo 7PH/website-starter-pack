@@ -4,22 +4,24 @@
 import contextvars
 import json
 import logging
+from types import SimpleNamespace
 
-from src.helpers.logging import JSONFormatter, StandardFormatter, set_request_id, set_request_route
+from src.helpers.logging import JSONFormatter, StandardFormatter, set_request_id, set_request_scope
 
 
 def _format_in_request(formatter: logging.Formatter) -> str:
     def run():
         set_request_id("abc")
-        set_request_route("GET", "/things/7")
+        # Matched: the template, not the path, which can carry a token
+        set_request_scope({"method": "GET", "path": "/things/secret", "route": SimpleNamespace(path="/things/{token}")})
         return formatter.format(logging.LogRecord("x", logging.ERROR, "", 0, "boom", None, None))
 
     return contextvars.copy_context().run(run)
 
 
 def test_text_logs_carry_request_id_and_route():
-    assert _format_in_request(StandardFormatter("%(message)s")) == "[abc GET /things/7] boom"
+    assert _format_in_request(StandardFormatter("%(message)s")) == "[abc GET /things/{token}] boom"
 
 
 def test_json_logs_carry_the_route():
-    assert json.loads(_format_in_request(JSONFormatter()))["route"] == "GET /things/7"
+    assert json.loads(_format_in_request(JSONFormatter()))["route"] == "GET /things/{token}"
