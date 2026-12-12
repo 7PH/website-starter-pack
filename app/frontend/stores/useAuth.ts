@@ -62,7 +62,8 @@ export const useAuth = defineStore('auth', {
 
         /**
          * The server refused our token. Another tab may have stored a newer one
-         * (eg after a password change): switch to it, and only log out without one.
+         * (eg after a password change), or an "open as" session may have a stashed
+         * owner token: switch to it, and only log out without one.
          */
         dropRefusedToken(): void {
             if (import.meta.server) {
@@ -77,6 +78,10 @@ export const useAuth = defineStore('auth', {
             } catch {
                 // Unreadable storage: log out below.
             }
+            // An "open as" session ending leaves the owner's own one, stashed and still valid
+            const refused = this.token?.access_token;
+            this.stopOpenAs();
+            if (this.token?.access_token !== refused) return;
             this.logout();
         },
 
