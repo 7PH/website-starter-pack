@@ -53,6 +53,8 @@ from ..helpers.email import (
     send_email_change_email,
     swallow_email_errors,
 )
+from ..helpers.exception import InvalidTokenException
+from ..helpers.policies import can_manage_groups
 from ..helpers.ratelimit import (
     check_user_cooldown_and_daily,
     ensure_rate_limit,
@@ -248,6 +250,9 @@ def refresh_token(
     # An impersonation or open-as session stays one, or refreshing hands its opener a plain session as the target.
     if actor_id := real_admin_id or data.get("parent_user_id"):
         actor = get_user_or_404(session, actor_id)  # get_token_user already checked it
+        # An owner who lost the right to manage groups since opening the account doesn't keep it open
+        if not real_admin_id and not can_manage_groups(session, UserRead.model_validate(actor)):
+            raise InvalidTokenException("Session expired, please sign in again")
         return create_access_token(
             UserRead.model_validate(actor),
             token_version=user.token_version,

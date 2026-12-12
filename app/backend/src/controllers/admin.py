@@ -16,6 +16,7 @@ from ..crud.event_logs import get_events, log_event
 from ..crud.organizations import get_user_organizations
 from ..crud.users import get_user_by_id, is_username_taken, soft_delete_user, update_user
 from ..helpers.auth import (
+    build_user_read_with_orgs,
     create_access_token,
     get_current_admin,
     get_current_user,
@@ -311,7 +312,8 @@ def start_impersonation(
     )
 
     # Create token with impersonation info
-    target_user_read = UserRead.model_validate(target_user)
+    # Built like a refresh builds it, so premium inherited from a group shows from the start
+    target_user_read = build_user_read_with_orgs(session, target_user)
     token = create_access_token(
         admin,
         token_version=target_user.token_version,
