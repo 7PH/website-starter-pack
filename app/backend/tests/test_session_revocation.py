@@ -8,6 +8,7 @@ os.environ.setdefault("APP_DB_PASSWORD", "test")
 os.environ.setdefault("APP_DB_NAME", "test")
 os.environ.setdefault("TOKEN_HASH_SECRET", "test-secret-not-for-prod")
 
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import jwt
@@ -205,14 +206,18 @@ def test_refresh_keeps_impersonation(past_cooldown):
         get_current_user(refreshed.access_token, MagicMock())
 
 
-def test_refresh_keeps_open_as():
-    owner, account = _row(1, token_version=2), _row(3, token_version=5)
-    token = create_access_token(
+def _open_as_token(owner: UserBase, account: UserBase) -> str:
+    return create_access_token(
         UserRead.model_validate(owner),
         token_version=account.token_version,
         open_as_managed_account=UserRead.model_validate(account),
         actor_token_version=owner.token_version,
     ).access_token
+
+
+def test_refresh_keeps_open_as():
+    owner, account = _row(1, token_version=2), _row(3, token_version=5)
+    token = _open_as_token(owner, account)
     refreshed = _refresh(token, owner, account, past_cooldown=True)
     data = decode_access_token(refreshed.access_token)["data"]
     assert (refreshed.token_parsed.user.id, data["parent_user_id"], data["real_admin_id"]) == (3, 1, None)
@@ -273,3 +278,32 @@ def test_admin_demotion_revokes_sessions():
             user_update=AdminUserUpdate(is_admin=False),
         )
     assert row.token_version == 1
+
+
+def test_refresh_ends_open_as_once_the_owner_may_no_longer_manage_groups():
+    owner, account = _row(1), _row(3)
+    token = _open_as_token(owner, account)
+    with (
+        patch("src.helpers.policies.fire", return_value=SimpleNamespace(allow=False)),
+        pytest.raises(HTTPException) as exc,
+    ):
+        _refresh(token, owner, account, past_cooldown=True)
+    assert exc.value.status_code == 401
+
+
+def test_impersonation_starts_with_the_target_built_like_a_refresh():
+    """Otherwise premium inherited from a group only shows after the first refresh."""
+    admin, target = _row(1, is_admin=True), _row(2)
+    inherited = UserRead.model_validate(target).model_copy(update={"is_premium": True})
+    with (
+        patch.object(admin_controller, "get_user_or_404", side_effect=lambda _s, uid: {1: admin, 2: target}[uid]),
+        patch.object(admin_controller, "build_user_read_with_orgs", return_value=inherited),
+        patch.object(admin_controller, "log_event"),
+    ):
+        started = admin_controller.start_impersonation(
+            session=MagicMock(),
+            request=MagicMock(),
+            admin=UserRead.model_validate(admin),
+            body=SimpleNamespace(user_id=2),
+        )
+    assert decode_access_token(started.access_token)["data"]["is_premium"] is True

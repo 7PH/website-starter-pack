@@ -21,6 +21,11 @@ from .db import get_session
 from .hooks import GroupManagementCheck, fire
 
 
+def can_manage_groups(session: Session, user: UserRead) -> bool:
+    """Managed accounts never can, anyone else unless a registered handler denies them."""
+    return user.auth_method != "access_code" and fire(session, GroupManagementCheck(user=user)).allow
+
+
 async def get_user_with_manage_groups_perm(
     user: UserRead = Depends(get_current_user),
     session: Session = Depends(get_session),
@@ -36,8 +41,7 @@ async def get_user_with_manage_groups_perm(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Managed accounts cannot manage groups.",
         )
-    event = fire(session, GroupManagementCheck(user=user))
-    if not event.allow:
+    if not can_manage_groups(session, user):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You don't have permission to manage groups",
