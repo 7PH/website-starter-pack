@@ -183,11 +183,14 @@ def _refresh(token: str, *rows: UserBase, past_cooldown: bool):
 @pytest.mark.parametrize("past_cooldown", [False, True])
 def test_refresh_keeps_impersonation(past_cooldown):
     """Losing it hides the "viewing as" banner and leaves the admin stuck as the target."""
-    admin, target = _row(1, is_admin=True), _row(2)
+    # Different versions, so swapping the target's and the admin's would fail
+    admin, target = _row(1, is_admin=True, token_version=2), _row(2, token_version=5)
     refreshed = _refresh(_impersonation_token(admin, target), admin, target, past_cooldown=past_cooldown)
     assert refreshed.token_parsed.user.id == target.id
     assert refreshed.token_parsed.real_admin_id == admin.id
-    real_admin_id = decode_access_token(refreshed.access_token)["data"]["real_admin_id"]
+    data = decode_access_token(refreshed.access_token)["data"]
+    assert (data["token_version"], data["actor_token_version"]) == (5, 2)
+    real_admin_id = data["real_admin_id"]
     with (
         patch.object(admin_controller, "get_user_by_id", return_value=admin),
         patch.object(admin_controller, "log_event"),
@@ -203,7 +206,7 @@ def test_refresh_keeps_impersonation(past_cooldown):
 
 
 def test_refresh_keeps_open_as():
-    owner, account = _row(1), _row(3)
+    owner, account = _row(1, token_version=2), _row(3, token_version=5)
     token = create_access_token(
         UserRead.model_validate(owner),
         token_version=account.token_version,
@@ -213,6 +216,10 @@ def test_refresh_keeps_open_as():
     refreshed = _refresh(token, owner, account, past_cooldown=True)
     data = decode_access_token(refreshed.access_token)["data"]
     assert (refreshed.token_parsed.user.id, data["parent_user_id"], data["real_admin_id"]) == (3, 1, None)
+    assert (data["token_version"], data["actor_token_version"]) == (5, 2)
+    owner.token_version = 3
+    with _rows(owner, account), pytest.raises(HTTPException):
+        get_current_user(refreshed.access_token, MagicMock())
 
 
 def test_password_change_revokes_and_returns_fresh_token():
