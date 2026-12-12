@@ -224,6 +224,8 @@ def refresh_token(
     # Tokens minted before the iat claim count as old, so they refresh right away.
     token_created = payload.get("iat", 0)
     now = datetime.now(UTC).timestamp()
+    data = payload.get("data", {})
+    real_admin_id = data.get("real_admin_id")
 
     # Before the cooldown shortcut, or a revoked token would come back as valid.
     user = get_token_user(session, payload)
@@ -238,10 +240,21 @@ def refresh_token(
                 user=user_read,
                 created_at=datetime.fromtimestamp(token_created, tz=UTC),
                 expires_at=datetime.fromtimestamp(token_exp, tz=UTC),
+                real_admin_id=real_admin_id,
             ),
             user=user_read,
         )
 
+    # An impersonation or open-as session stays one, or refreshing hands its opener a plain session as the target.
+    if actor_id := real_admin_id or data.get("parent_user_id"):
+        actor = get_user_or_404(session, actor_id)  # get_token_user already checked it
+        return create_access_token(
+            UserRead.model_validate(actor),
+            token_version=user.token_version,
+            impersonating_as=user_read if real_admin_id else None,
+            open_as_managed_account=None if real_admin_id else user_read,
+            actor_token_version=actor.token_version,
+        )
     return create_access_token(user_read, token_version=user.token_version)
 
 

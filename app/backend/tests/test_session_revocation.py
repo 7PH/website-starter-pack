@@ -168,6 +168,53 @@ def test_refresh_issues_token_with_current_version():
     assert decode_access_token(fresh.access_token)["data"]["token_version"] == 3
 
 
+def _refresh(token: str, *rows: UserBase, past_cooldown: bool):
+    if past_cooldown:
+        payload = decode_access_token(token)
+        del payload["iat"]  # minted before iat existed: refreshes right away
+        token = jwt.encode(payload, JWT_SECRET_KEY, algorithm=JWT_ALGORITHM)
+    with (
+        _rows(*rows),
+        patch.object(users_controller, "build_user_read_with_orgs", return_value=UserRead.model_validate(rows[-1])),
+    ):
+        return users_controller.refresh_token(session=MagicMock(), token=token)
+
+
+@pytest.mark.parametrize("past_cooldown", [False, True])
+def test_refresh_keeps_impersonation(past_cooldown):
+    """Losing it hides the "viewing as" banner and leaves the admin stuck as the target."""
+    admin, target = _row(1, is_admin=True), _row(2)
+    refreshed = _refresh(_impersonation_token(admin, target), admin, target, past_cooldown=past_cooldown)
+    assert refreshed.token_parsed.user.id == target.id
+    assert refreshed.token_parsed.real_admin_id == admin.id
+    real_admin_id = decode_access_token(refreshed.access_token)["data"]["real_admin_id"]
+    with (
+        patch.object(admin_controller, "get_user_by_id", return_value=admin),
+        patch.object(admin_controller, "log_event"),
+    ):
+        stopped = admin_controller.stop_impersonation(
+            session=MagicMock(), request=MagicMock(), real_admin_id=real_admin_id, _current_user=None
+        )
+    assert stopped.user.id == admin.id
+    # Still tied to the admin's sessions after the refresh
+    admin.token_version = 1
+    with _rows(admin, target), pytest.raises(HTTPException):
+        get_current_user(refreshed.access_token, MagicMock())
+
+
+def test_refresh_keeps_open_as():
+    owner, account = _row(1), _row(3)
+    token = create_access_token(
+        UserRead.model_validate(owner),
+        token_version=account.token_version,
+        open_as_managed_account=UserRead.model_validate(account),
+        actor_token_version=owner.token_version,
+    ).access_token
+    refreshed = _refresh(token, owner, account, past_cooldown=True)
+    data = decode_access_token(refreshed.access_token)["data"]
+    assert (refreshed.token_parsed.user.id, data["parent_user_id"], data["real_admin_id"]) == (3, 1, None)
+
+
 def test_password_change_revokes_and_returns_fresh_token():
     row = _row(hashed_password="hash")
     with (
