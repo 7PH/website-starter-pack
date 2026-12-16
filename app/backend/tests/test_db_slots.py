@@ -125,6 +125,19 @@ async def test_an_endpoint_waiting_on_an_outside_service_gives_its_slot_back(mak
             assert (await client.get("/items")).status_code == 200
 
 
+async def test_give_back_returns_the_connection_to_the_pool(make):
+    # A freed slot alone isn't enough: the next request would find the pool short of the connection it still holds.
+    app, later = _app(make, 1)
+    async with (
+        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as client,
+        anyio.create_task_group() as tg,
+    ):
+        tg.start_soon(client.post, "/think")
+        await anyio.sleep(0.3)
+        assert make.kw["bind"].pool.checkedout() == 0
+        later.set()
+
+
 async def test_a_request_that_waits_too_long_for_a_slot_gets_a_503(make):
     app, later = _app(make, 1, wait=0.5)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as client:
