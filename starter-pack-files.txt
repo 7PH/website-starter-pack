@@ -122,6 +122,7 @@ app/backend/tests/test_ratelimit_wait.py
 app/backend/tests/test_config.py
 app/backend/tests/test_email_subject.py
 app/backend/tests/test_email_headers.py
+app/backend/tests/test_db_slots.py
 app/backend/tests/test_email_render.py
 app/backend/tests/test_bug_report.py
 app/backend/tests/test_hooks.py

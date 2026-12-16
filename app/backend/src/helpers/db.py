@@ -1,9 +1,16 @@
 # ⚠️ STARTERPACK CORE — DO NOT MODIFY. This file is managed by the starterpack.
 
 import os
+from collections.abc import AsyncIterator, Callable
+from contextlib import AsyncExitStack
 
+import anyio
+import anyio.from_thread
+import anyio.to_thread
+from fastapi import HTTPException, status
+from fastapi.requests import HTTPConnection
 from sqlalchemy import create_engine
-from sqlalchemy.orm import declarative_base, sessionmaker
+from sqlalchemy.orm import Session, declarative_base, sessionmaker
 from sqlalchemy.pool import QueuePool
 
 Base = declarative_base()
@@ -50,6 +57,73 @@ def create_db_and_tables():
     Base.metadata.create_all(engine)
 
 
-def get_session():
-    with SessionLocal() as session:
-        yield session
+# Left to code that opens its own sessions. A cluster-locked scheduled job holds 2 (its lock and its session), and
+# 2 jobs may overlap (core's billing at 3:00 running late into the backup at 4:00). Apps add 2 per job that can overlap.
+RESERVED_CONNECTIONS = int(os.environ.get("DB_RESERVED_CONNECTIONS", "4"))
+# Past it a request gets a 503 instead of queuing behind a backlog it can't see the end of.
+SLOT_WAIT = float(os.environ.get("DB_SLOT_WAIT_SECONDS", "30"))
+_GIVE_BACK = "give_back_slot"
+
+
+def slot_count() -> int:
+    pool = int(os.environ.get("DB_POOL_SIZE", "5")) + int(os.environ.get("DB_MAX_OVERFLOW", "10"))
+    return max(1, pool - RESERVED_CONNECTIONS)
+
+
+def slotted_sessions(make: Callable[[], Session], slots: int, wait: float = SLOT_WAIT):
+    """A get_session that first waits, on the event loop, for one of `slots`.
+
+    Sync dependencies, the endpoint and the response check run in separate thread pool hops and a session keeps its
+    connection between them. Without a limit, a burst leaves every connection held by a request waiting for a thread
+    and every thread waiting for a connection, until pool_timeout.
+    """
+    # Not a CapacityLimiter: anyio < 4.16 can lose its token when a wait times out just as another request frees one.
+    slots_left = anyio.Semaphore(slots, max_value=slots)
+
+    async def close(session: Session) -> None:
+        # Own limiter, as FastAPI does for exits: a close never waits for a busy thread pool.
+        await anyio.to_thread.run_sync(session.close, limiter=anyio.CapacityLimiter(1))
+
+    async def session_in_a_slot(request: HTTPConnection) -> AsyncIterator[Session]:
+        held = True
+
+        def release() -> None:
+            nonlocal held
+            if held:
+                held = False
+                slots_left.release()
+
+        try:
+            with anyio.fail_after(wait):
+                await slots_left.acquire()
+        except TimeoutError:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="The site is busy. Try again in a moment.",
+                headers={"Retry-After": "5"},
+            ) from None
+        async with AsyncExitStack() as stack:
+            stack.callback(release)
+            session = make()
+            session.info[_GIVE_BACK] = release
+            stack.push_async_callback(close, session)
+            # Given back once the response is ready, before background tasks run (FastAPI's function-scoped exit
+            # stack). Falls back to the end of the request if FastAPI renames it.
+            if (done := request.scope.get("fastapi_function_astack")) is not None:
+                done.push_async_callback(stack.aclose)
+            yield session
+
+    return session_in_a_slot
+
+
+def give_back(session: Session) -> None:
+    """Closes the request's session and frees its slot, for a sync endpoint about to wait on an outside service. The
+    session mustn't be used after. Does nothing on a session from elsewhere (tests, scripts)."""
+    if (release := session.info.pop(_GIVE_BACK, None)) is None:
+        return
+    session.close()
+    # The semaphore lives on the event loop, not in this worker thread.
+    anyio.from_thread.run_sync(release)
+
+
+get_session = slotted_sessions(SessionLocal, slot_count())
