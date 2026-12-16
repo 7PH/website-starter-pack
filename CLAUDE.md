@@ -81,6 +81,11 @@ Sub-apps can replace core components via `config/component-overrides.ts`. Overri
 - In an app: templates go in `cms_templates_ext.py`, page looks in a `CmsPageContent` override. Never add a top-level dynamic page (`pages/[slug].vue`, `pages/[...slug].vue`): it shadows CMS pages.
 - In core: CMS admin screens are client-facing, so unlike other admin pages they're translated (`cms.*` keys). With the flag off, nothing may change for existing apps.
 
+### DB sessions
+`get_session` hands out a session only once one of a few slots is free (`DB_RESERVED_CONNECTIONS`, `DB_SLOT_WAIT_SECONDS`), so a burst queues instead of deadlocking the pool. The session closes once the response is built:
+- Background tasks and streaming responses open their own `SessionLocal()`, never the request's session.
+- A sync endpoint about to wait on an outside service (LLM, slow API) calls `give_back(session)` first, and gives the call a timeout.
+
 ### Migrations
 Manual SQL in `app/backend/migrations/`. Name new migrations `YYYY-MM-DD-vNEXT-description.sql` — the release skill rewrites `vNEXT` to the target version at release time. Use `IF NOT EXISTS`. Define indexes in both models and migrations.
 
