@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import { ANALYTICS } from './config/analytics-ext';
 import { CSP_EXT } from './config/csp-ext';
+import { OPTIMIZE_DEPS_EXT } from './config/optimize-deps-ext';
 import { ROUTE_RULES_EXT } from './config/route-rules-ext';
 import { SECURITY_HEADERS_OVERRIDE } from './config/security-headers';
 import sitemapExt from './config/sitemap-ext';
@@ -123,6 +124,18 @@ export default defineNuxtConfig({
     // Vite config for Docker/WSL2 file watching
     vite: {
         plugins: [tailwindcss()],
+        // Pre-bundled at dev server start. Vite skips deps imported only from node_modules (reka-ui, via @nuxt/ui) and
+        // finds others late, then reloads the page: a cold first load was ~1,600 requests and ~27 s on 2 CPUs.
+        optimizeDeps: {
+            include: [
+                'reka-ui',
+                '@nuxt/ui/locale',
+                '@nuxt/ui/composables/useLocale',
+                '@vue/devtools-core',
+                '@vue/devtools-kit',
+                ...OPTIMIZE_DEPS_EXT,
+            ],
+        },
         server: {
             watch: {
                 usePolling: true,
