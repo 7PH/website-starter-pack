@@ -2,6 +2,7 @@
 """get_session waits for a slot, so a burst of requests can't deadlock threads against pool connections."""
 
 import asyncio
+import threading
 
 import anyio
 import anyio.from_thread
@@ -65,15 +66,16 @@ def _app(make, slots: int | None, wait: float = 30):
         tasks.add_task(wait_in_thread)
         return {}
 
-    # Read, then wait on an outside service. They give back only once the test has queued another request.
-    replied = anyio.Event()
+    # Read, then wait on an outside service. They give back only once the test has queued another request. A plain
+    # threading.Event so nothing wakes the event loop after give_back but give_back itself.
+    replied = threading.Event()
 
     @app.post("/think")
     def think(session: Session = Depends(get_session)):
         session.execute(text("SELECT 4"))
         wait_in_thread()
         give_back(session)
-        anyio.from_thread.run(replied.wait)
+        replied.wait()
         return {}
 
     @app.post("/think-async")
@@ -82,11 +84,12 @@ def _app(make, slots: int | None, wait: float = 30):
         entered.set()
         await later.wait()
         give_back(session)
-        await replied.wait()
+        await anyio.to_thread.run_sync(replied.wait)
         return {}
 
     @app.post("/hold")
     def hold(session: Session = Depends(get_session)):
+        session.execute(text("SELECT 6"))
         wait_in_thread()
         return {}
 
@@ -138,8 +141,6 @@ async def test_a_background_task_gives_its_slot_back_first(make):
 @pytest.mark.parametrize("path", ["/think", "/think-async"])
 async def test_an_endpoint_waiting_on_an_outside_service_gives_its_slot_back(make, path):
     """From a worker thread or the event loop, with a request already waiting on the slot."""
-    # A release from the wrong thread then hangs this test, instead of passing because something else woke the loop.
-    asyncio.get_running_loop().set_debug(True)
     app, entered, later = _app(make, 1)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as client:
         async with anyio.create_task_group() as tg:
@@ -150,18 +151,34 @@ async def test_an_endpoint_waiting_on_an_outside_service_gives_its_slot_back(mak
             async def items():
                 codes.append((await client.get("/items")).status_code)
 
-            with anyio.fail_after(3):
-                async with anyio.create_task_group() as queued:
-                    queued.start_soon(items)
-                    await anyio.wait_all_tasks_blocked()
-                    later.set()
-            # Served while the first request still waits, and that one holds no connection either.
-            assert codes == [200]
-            assert make.kw["bind"].pool.checkedout() == 0
-            app.state.replied.set()
+            try:
+                # A release from the wrong thread doesn't wake the loop, so the queued request would wait past this.
+                with anyio.fail_after(1):
+                    async with anyio.create_task_group() as queued:
+                        queued.start_soon(items)
+                        await anyio.wait_all_tasks_blocked()
+                        later.set()
+                # Served while the first request still waits, and that one holds no connection either.
+                assert codes == [200]
+                assert make.kw["bind"].pool.checkedout() == 0
+            finally:
+                app.state.replied.set()
         # The end of the request then gives nothing back twice (that raises).
         with anyio.fail_after(3):
             assert (await client.get("/items")).status_code == 200
+
+
+async def test_a_cancelled_request_still_returns_its_connection(make):
+    app, entered, later = _app(make, 1)
+    async with (
+        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as client,
+        anyio.create_task_group() as tg,
+    ):
+        tg.start_soon(client.post, "/hold")
+        await entered.wait()
+        tg.cancel_scope.cancel()
+        later.set()
+    assert make.kw["bind"].pool.checkedout() == 0
 
 
 async def test_a_request_that_waits_too_long_for_a_slot_gets_a_503(make):
