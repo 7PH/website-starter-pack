@@ -34,7 +34,7 @@ jobs:
 
       # A hosted runner has ~8 GB RAM and 3 GB of zram swap. A big app's typecheck needs ~11 GB and kills the runner.
       # The swapfile needs disk, which a heavy checkout leaves little of: dotnet and CodeQL free ~8 GB in ~15 s.
-      - name: Add swap
+      - name: Free disk and add swap
         if: matrix.script == 'typecheck' && runner.environment == 'github-hosted'
         run: |
           sudo rm -rf /usr/share/dotnet /opt/hostedtoolcache/CodeQL
