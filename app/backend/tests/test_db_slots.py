@@ -65,20 +65,24 @@ def _app(make, slots: int | None, wait: float = 30):
         tasks.add_task(wait_in_thread)
         return {}
 
+    # Read, then wait on an outside service. They give back only once the test has queued another request.
+    replied = anyio.Event()
+
     @app.post("/think")
     def think(session: Session = Depends(get_session)):
-        # Reads, then waits on an outside service.
         session.execute(text("SELECT 4"))
-        give_back(session)
         wait_in_thread()
+        give_back(session)
+        anyio.from_thread.run(replied.wait)
         return {}
 
     @app.post("/think-async")
     async def think_async(session: Session = Depends(get_session)):
         session.execute(text("SELECT 5"))
-        give_back(session)
         entered.set()
         await later.wait()
+        give_back(session)
+        await replied.wait()
         return {}
 
     @app.post("/hold")
@@ -87,6 +91,7 @@ def _app(make, slots: int | None, wait: float = 30):
         return {}
 
     app.dependency_overrides[get_session] = slotted_sessions(make, slots, wait) if slots else plain
+    app.state.replied = replied
     return app, entered, later
 
 
@@ -132,30 +137,31 @@ async def test_a_background_task_gives_its_slot_back_first(make):
 
 @pytest.mark.parametrize("path", ["/think", "/think-async"])
 async def test_an_endpoint_waiting_on_an_outside_service_gives_its_slot_back(make, path):
-    """The end of the request then gives nothing back twice (that raises)."""
+    """From a worker thread or the event loop, with a request already waiting on the slot."""
+    # A release from the wrong thread then hangs this test, instead of passing because something else woke the loop.
+    asyncio.get_running_loop().set_debug(True)
     app, entered, later = _app(make, 1)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as client:
         async with anyio.create_task_group() as tg:
             tg.start_soon(client.post, path)
             await entered.wait()
+            codes = []
+
+            async def items():
+                codes.append((await client.get("/items")).status_code)
+
             with anyio.fail_after(3):
-                assert (await client.get("/items")).status_code == 200
-            later.set()
+                async with anyio.create_task_group() as queued:
+                    queued.start_soon(items)
+                    await anyio.wait_all_tasks_blocked()
+                    later.set()
+            # Served while the first request still waits, and that one holds no connection either.
+            assert codes == [200]
+            assert make.kw["bind"].pool.checkedout() == 0
+            app.state.replied.set()
+        # The end of the request then gives nothing back twice (that raises).
         with anyio.fail_after(3):
             assert (await client.get("/items")).status_code == 200
-
-
-async def test_give_back_returns_the_connection_to_the_pool(make):
-    # A freed slot alone isn't enough: the next request would find the pool short of the connection it still holds.
-    app, entered, later = _app(make, 1)
-    async with (
-        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as client,
-        anyio.create_task_group() as tg,
-    ):
-        tg.start_soon(client.post, "/think")
-        await entered.wait()
-        assert make.kw["bind"].pool.checkedout() == 0
-        later.set()
 
 
 async def test_a_request_that_waits_too_long_for_a_slot_gets_a_503(make):

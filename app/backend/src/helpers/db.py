@@ -6,7 +6,6 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import AsyncExitStack
 
 import anyio
-import anyio.from_thread
 import anyio.to_thread
 from fastapi import HTTPException, status
 from fastapi.requests import HTTPConnection
@@ -68,8 +67,11 @@ _GIVE_BACK = "give_back_slot"
 
 
 def slot_count() -> int:
-    pool = int(os.environ.get("DB_POOL_SIZE", "5")) + int(os.environ.get("DB_MAX_OVERFLOW", "10"))
-    return max(1, pool - RESERVED_CONNECTIONS)
+    overflow = int(os.environ.get("DB_MAX_OVERFLOW", "10"))
+    if overflow < 0:
+        # Unlimited overflow: the pool never runs out, so nothing to limit.
+        return 1_000_000
+    return max(1, int(os.environ.get("DB_POOL_SIZE", "5")) + overflow - RESERVED_CONNECTIONS)
 
 
 def slotted_sessions(make: Callable[[], Session], slots: int, wait: float = SLOT_WAIT):
@@ -83,8 +85,10 @@ def slotted_sessions(make: Callable[[], Session], slots: int, wait: float = SLOT
     slots_left = anyio.Semaphore(slots, max_value=slots)
 
     async def close(session: Session) -> None:
-        # Own limiter, as FastAPI does for exits: a close never waits for a busy thread pool.
-        await anyio.to_thread.run_sync(session.close, limiter=anyio.CapacityLimiter(1))
+        # Own limiter, as FastAPI does for exits: a close never waits for a busy thread pool. Shielded, or a cancelled
+        # request would leave its connection checked out.
+        with anyio.CancelScope(shield=True):
+            await anyio.to_thread.run_sync(session.close, limiter=anyio.CapacityLimiter(1))
 
     async def session_in_a_slot(request: HTTPConnection) -> AsyncIterator[Session]:
         held = True
@@ -107,7 +111,9 @@ def slotted_sessions(make: Callable[[], Session], slots: int, wait: float = SLOT
         async with AsyncExitStack() as stack:
             stack.callback(release)
             session = make()
-            session.info[_GIVE_BACK] = release
+            # give_back may run in any thread, but the semaphore isn't thread-safe: release on its loop.
+            loop = asyncio.get_running_loop()
+            session.info[_GIVE_BACK] = lambda: loop.call_soon_threadsafe(release)
             stack.push_async_callback(close, session)
             # Given back once the response is ready, before background tasks run (FastAPI's function-scoped exit
             # stack). Falls back to the end of the request if FastAPI renames it.
@@ -124,13 +130,7 @@ def give_back(session: Session) -> None:
     if (release := session.info.pop(_GIVE_BACK, None)) is None:
         return
     session.close()
-    try:
-        asyncio.get_running_loop()
-    except RuntimeError:
-        # A sync endpoint's worker thread: the semaphore lives on the event loop.
-        anyio.from_thread.run_sync(release)
-    else:
-        release()
+    release()
 
 
 # A closed session raises instead of quietly taking a new connection outside the slots (background task, streaming).
