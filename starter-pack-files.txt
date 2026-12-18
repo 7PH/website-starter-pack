@@ -294,6 +294,7 @@ app/frontend/config/component-overrides.ts:template
 app/frontend/config/sitemap-ext.ts:template
 app/frontend/config/robots-ext.ts:template
 app/frontend/config/route-rules-ext.ts:template
+app/frontend/config/optimize-deps-ext.ts:template
 app/frontend/components/account/AccountInfoTab.vue
 app/frontend/components/account/BillingTab.vue
 app/frontend/components/account/OrganizationsTab.vue
@@ -391,6 +392,7 @@ app/frontend/locales/core-fr.json
 app/frontend/playwright.config.ts
 app/frontend/e2e/smoke.spec.ts
 app/frontend/e2e/seo.spec.ts
+app/frontend/e2e/global-setup.ts
 app/frontend/vitest.config.ts
 app/frontend/tests/example.test.ts
 app/frontend/tests/i18n-alignment.test.ts
