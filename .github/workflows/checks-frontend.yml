@@ -30,12 +30,12 @@ jobs:
       run:
         working-directory: app/frontend
     steps:
+      - uses: actions/checkout@v4
+
       # A hosted runner has ~8 GB RAM and 3 GB of zram swap. A big app's typecheck needs more, and would crawl or OOM.
       - name: Add swap
         if: runner.environment == 'github-hosted'
         run: sudo fallocate -l 8G /ci.swap && sudo chmod 600 /ci.swap && sudo mkswap /ci.swap && sudo swapon /ci.swap
-
-      - uses: actions/checkout@v4
 
       - name: Setup Node
         uses: actions/setup-node@v4
