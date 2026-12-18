@@ -19,10 +19,13 @@ jobs:
     # and verifies the stack is healthy, which strictly covers what this job
     # would verify. Skip on same-repo PRs when preview is enabled. Always
     # run on push, on fork PRs, and on repos without preview infra.
+    # Repo variable SKIP_PROD_BUILD=true turns it off, for an app whose prod build doesn't fit the hosted runner (~8 GB RAM).
     if: |
-      github.event_name != 'pull_request' ||
-      vars.PREVIEW_BASE_DOMAIN == '' ||
-      github.event.pull_request.head.repo.full_name != github.repository
+      vars.SKIP_PROD_BUILD != 'true' && (
+        github.event_name != 'pull_request' ||
+        vars.PREVIEW_BASE_DOMAIN == '' ||
+        github.event.pull_request.head.repo.full_name != github.repository
+      )
     runs-on: ${{ vars.CI_RUNNER_LABEL && fromJson(format('["self-hosted", "{0}"]', vars.CI_RUNNER_LABEL)) || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
