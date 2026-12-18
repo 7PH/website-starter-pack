@@ -32,10 +32,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # A hosted runner has ~8 GB RAM and 3 GB of zram swap. A big app's typecheck needs more, and would crawl or OOM.
+      # A hosted runner has ~8 GB RAM and 3 GB of zram swap. A big app's typecheck needs ~11 GB and kills the runner.
+      # The swapfile needs disk, which a heavy checkout leaves little of: dotnet and CodeQL free ~8 GB in ~15 s.
       - name: Add swap
-        if: runner.environment == 'github-hosted'
-        run: sudo fallocate -l 8G /ci.swap && sudo chmod 600 /ci.swap && sudo mkswap /ci.swap && sudo swapon /ci.swap
+        if: matrix.script == 'typecheck' && runner.environment == 'github-hosted'
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/hostedtoolcache/CodeQL
+          sudo fallocate -l 8G /ci.swap && sudo chmod 600 /ci.swap && sudo mkswap /ci.swap && sudo swapon /ci.swap
+          df -h /; free -m
 
       - name: Setup Node
         uses: actions/setup-node@v4
