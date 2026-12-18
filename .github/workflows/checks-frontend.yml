@@ -13,14 +13,28 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # One job per check, in parallel: a slow typecheck can't starve the others,
+  # and all failures surface in one run.
   checks:
-    name: Lint + Typecheck + Vitest
+    name: ${{ matrix.name }}
     runs-on: ${{ vars.CI_RUNNER_LABEL && fromJson(format('["self-hosted", "{0}"]', vars.CI_RUNNER_LABEL)) || 'ubuntu-latest' }}
-    timeout-minutes: 15
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "Lint (ESLint)", script: lint }
+          - { name: "Type check (Nuxt)", script: typecheck }
+          - { name: "Unit tests (Vitest)", script: "test:unit" }
     defaults:
       run:
         working-directory: app/frontend
     steps:
+      # A hosted runner has ~8 GB RAM and 3 GB of zram swap. A big app's typecheck needs more, and would crawl or OOM.
+      - name: Add swap
+        if: runner.environment == 'github-hosted'
+        run: sudo fallocate -l 8G /ci.swap && sudo chmod 600 /ci.swap && sudo mkswap /ci.swap && sudo swapon /ci.swap
+
       - uses: actions/checkout@v4
 
       - name: Setup Node
@@ -33,28 +47,5 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # Each check runs even if a previous one failed, so all errors surface
-      # in one run instead of requiring N pushes to discover them one by one.
-      - name: Lint (ESLint)
-        id: lint
-        continue-on-error: true
-        run: npm run lint
-
-      - name: Type check (Nuxt)
-        id: typecheck
-        continue-on-error: true
-        run: npm run typecheck
-
-      - name: Unit tests (Vitest)
-        id: vitest
-        continue-on-error: true
-        run: npm run test:unit
-
-      - name: Fail if any check failed
-        if: steps.lint.outcome == 'failure' || steps.typecheck.outcome == 'failure' || steps.vitest.outcome == 'failure'
-        run: |
-          echo "::error::One or more frontend checks failed:"
-          echo "  lint:      ${{ steps.lint.outcome }}"
-          echo "  typecheck: ${{ steps.typecheck.outcome }}"
-          echo "  vitest:    ${{ steps.vitest.outcome }}"
-          exit 1
+      - name: ${{ matrix.name }}
+        run: npm run ${{ matrix.script }}
