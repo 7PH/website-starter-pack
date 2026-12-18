@@ -83,8 +83,10 @@ Sub-apps can replace core components via `config/component-overrides.ts`. Overri
 
 ### DB sessions
 `get_session` hands out a session only once one of a few slots is free (`DB_RESERVED_CONNECTIONS`, `DB_SLOT_WAIT_SECONDS`), so a burst queues instead of deadlocking the pool. The session closes once the response is built:
-- Background tasks and streaming responses open their own `SessionLocal()`, never the request's session.
-- A sync endpoint about to wait on an outside service (LLM, slow API) calls `give_back(session)` first, and gives the call a timeout.
+- Background tasks and streaming responses open their own `SessionLocal()`, never the request's session. Using it after it closed raises.
+- A yield dependency's code after its `yield` runs after the close too: commit in the endpoint, not there.
+- An endpoint about to wait on an outside service (LLM, slow API) calls `give_back(session)` first, and gives the call a timeout.
+- One session per request: `Depends(get_session, use_cache=False)` takes a second slot and can stall a burst. WebSocket routes don't depend on it (directly or through `get_current_user`), it would hold a slot for the socket's life: open a `SessionLocal()` per message.
 
 ### Migrations
 Manual SQL in `app/backend/migrations/`. Name new migrations `YYYY-MM-DD-vNEXT-description.sql` — the release skill rewrites `vNEXT` to the target version at release time. Use `IF NOT EXISTS`. Define indexes in both models and migrations.

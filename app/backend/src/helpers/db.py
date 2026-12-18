@@ -1,5 +1,6 @@
 # ⚠️ STARTERPACK CORE — DO NOT MODIFY. This file is managed by the starterpack.
 
+import asyncio
 import os
 from collections.abc import AsyncIterator, Callable
 from contextlib import AsyncExitStack
@@ -57,8 +58,9 @@ def create_db_and_tables():
     Base.metadata.create_all(engine)
 
 
-# Left to code that opens its own sessions. A cluster-locked scheduled job holds 2 (its lock and its session), and
-# 2 jobs may overlap (core's billing at 3:00 running late into the backup at 4:00). Apps add 2 per job that can overlap.
+# Left to code that opens its own sessions: background tasks, a second session inside a request (access-code login),
+# scheduled jobs. A cluster-locked job holds 2 (its lock and its session), and 2 jobs may overlap (core's billing at
+# 3:00 running late into the backup at 4:00). Apps add 2 per job that can overlap.
 RESERVED_CONNECTIONS = int(os.environ.get("DB_RESERVED_CONNECTIONS", "4"))
 # Past it a request gets a 503 instead of queuing behind a backlog it can't see the end of.
 SLOT_WAIT = float(os.environ.get("DB_SLOT_WAIT_SECONDS", "30"))
@@ -117,13 +119,20 @@ def slotted_sessions(make: Callable[[], Session], slots: int, wait: float = SLOT
 
 
 def give_back(session: Session) -> None:
-    """Closes the request's session and frees its slot, for a sync endpoint about to wait on an outside service. The
+    """Closes the request's session and frees its slot, for an endpoint about to wait on an outside service. The
     session mustn't be used after. Does nothing on a session from elsewhere (tests, scripts)."""
     if (release := session.info.pop(_GIVE_BACK, None)) is None:
         return
     session.close()
-    # The semaphore lives on the event loop, not in this worker thread.
-    anyio.from_thread.run_sync(release)
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        # A sync endpoint's worker thread: the semaphore lives on the event loop.
+        anyio.from_thread.run_sync(release)
+    else:
+        release()
 
 
-get_session = slotted_sessions(SessionLocal, slot_count())
+# A closed session raises instead of quietly taking a new connection outside the slots (background task, streaming).
+# SessionLocal is looked up per request so tests can patch it.
+get_session = slotted_sessions(lambda: SessionLocal(close_resets_only=False), slot_count())
