@@ -20,10 +20,11 @@ jobs:
     timeout-minutes: 30
     steps:
       # A hosted runner starts with ~12 GB free, and a sub-app with ~2 GB of public assets needs ~14 GB
-      # (its checkout holds them twice). Dropping unused toolchains frees ~19 GB in 1-2 min.
+      # (its checkout holds them twice). Dropping dotnet and CodeQL frees ~8 GB in ~15 s (Android would add 11 GB but
+      # takes ~40 s more).
       - name: Free disk space
         if: runner.environment == 'github-hosted'
-        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/hostedtoolcache/CodeQL && df -h /
+        run: sudo rm -rf /usr/share/dotnet /opt/hostedtoolcache/CodeQL && df -h /
 
       - uses: actions/checkout@v4
 
