@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from ..constants import (
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES,
     JWT_ALGORITHM,
+    JWT_IMPERSONATION_EXPIRE_MINUTES,
     JWT_SECRET_KEY,
 )
 from ..models.managed_account_group import ManagedAccountGroupBase
@@ -306,7 +307,9 @@ def create_access_token(
         actor_token_version: DB token_version of `user` when impersonating / open_as, required then
     """
     now = datetime.now(UTC)
-    exp = now + timedelta(minutes=JWT_ACCESS_TOKEN_EXPIRE_MINUTES)
+    exp = now + timedelta(
+        minutes=JWT_IMPERSONATION_EXPIRE_MINUTES if impersonating_as else JWT_ACCESS_TOKEN_EXPIRE_MINUTES
+    )
 
     # When impersonating or open-as, the token represents the target user.
     effective_user = impersonating_as or open_as_managed_account or user

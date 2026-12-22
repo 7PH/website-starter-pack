@@ -44,7 +44,7 @@ def test_llm_errors_stay_out_of_the_response(monkeypatch):
 
 def test_email_change_revokes_sessions():
     user = SimpleNamespace(id=1, email="old@example.com", email_confirmed=True, token_version=0, stripe_id=None)
-    token = create_email_change_token(1, "old@example.com", "new@example.com")
+    token = create_email_change_token(1, "old@example.com", "new@example.com", 0)
     with (
         patch.object(auth_controller, "get_user_or_404", return_value=user),
         patch.object(auth_controller, "is_email_taken", return_value=False),
