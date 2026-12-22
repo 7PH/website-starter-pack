@@ -236,6 +236,7 @@ app/frontend/utils/admin-filters.ts
 app/frontend/utils/admin-nav.ts
 app/frontend/utils/bug-report.ts
 app/frontend/utils/errors.ts
+app/frontend/utils/headers.ts
 app/frontend/utils/formatters.ts
 app/frontend/utils/redirect.ts
 app/frontend/utils/countries.ts
@@ -405,6 +406,7 @@ app/frontend/tests/cms.test.ts
 app/frontend/tests/admin-nav.test.ts
 app/frontend/tests/useBreadcrumb.test.ts
 app/frontend/tests/name-import.test.ts
+app/frontend/tests/headers.test.ts
 
 # Traefik
 services/traefik/*.core.yml

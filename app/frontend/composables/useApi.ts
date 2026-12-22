@@ -179,6 +179,16 @@ function withBody(method: string, body?: unknown, options?: ApiFetchOptions): Ap
 }
 
 /**
+ * The visitor's IP header during SSR. Without it the backend sees the frontend container's IP,
+ * and all visitors share one rate limit.
+ */
+function getVisitorIpHeaders(): Record<string, string> {
+    // Outside a Nuxt context (eg useApi() at module level) there is no request to read.
+    if (!import.meta.server || !tryUseNuxtApp()) return {};
+    return pickHeader(useRequestHeaders(), useRuntimeConfig().trustedIpHeader);
+}
+
+/**
  * API composable with convenience methods for common HTTP verbs.
  * Auto-imported by Nuxt - use directly: `const api = useApi()`
  *
@@ -203,29 +213,34 @@ function withBody(method: string, body?: unknown, options?: ApiFetchOptions): Ap
  * const data = await api.get('/users', {}, { signal: controller.signal })
  */
 export function useApi() {
+    // Read now: the request is out of reach after an await.
+    const ipHeaders = getVisitorIpHeaders();
+    const withIp = (options: ApiFetchOptions = {}) => ({ ...options, headers: { ...ipHeaders, ...options.headers } });
+    const request = <T>(path: string, options?: ApiFetchOptions) => apiFetch<T>(path, withIp(options));
+
     return {
-        fetch: apiFetch,
-        fetchOrError: apiFetchOrError,
+        fetch: request,
+        fetchOrError: <T>(path: string, options?: ApiFetchOptions) => apiFetchOrError<T>(path, withIp(options)),
         createAbortController,
 
         get<T>(path: string, params?: Record<string, unknown>, options?: ApiFetchOptions) {
-            return apiFetch<T>(buildUrl(path, params), options);
+            return request<T>(buildUrl(path, params), options);
         },
 
         post<T>(path: string, body?: unknown, options?: ApiFetchOptions) {
-            return apiFetch<T>(path, withBody('POST', body, options));
+            return request<T>(path, withBody('POST', body, options));
         },
 
         put<T>(path: string, body: unknown, options?: ApiFetchOptions) {
-            return apiFetch<T>(path, withBody('PUT', body, options));
+            return request<T>(path, withBody('PUT', body, options));
         },
 
         patch<T>(path: string, body: unknown, options?: ApiFetchOptions) {
-            return apiFetch<T>(path, withBody('PATCH', body, options));
+            return request<T>(path, withBody('PATCH', body, options));
         },
 
         delete<T>(path: string, options?: ApiFetchOptions) {
-            return apiFetch<T>(path, { method: 'DELETE', ...options });
+            return request<T>(path, { method: 'DELETE', ...options });
         },
     };
 }
