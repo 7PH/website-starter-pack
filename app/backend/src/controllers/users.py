@@ -411,7 +411,7 @@ def request_email_change(
     )
 
     # Generate token and send email to NEW address
-    token = create_email_change_token(user.id, user.email, new_email)
+    token = create_email_change_token(user.id, user.email, new_email, user.token_version)
     confirmation_url = get_email_change_url(token)
 
     with swallow_email_errors():

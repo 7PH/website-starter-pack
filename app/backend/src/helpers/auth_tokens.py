@@ -40,10 +40,16 @@ def create_password_reset_token(user_id: int, token_version: int) -> str:
     )
 
 
-def create_email_change_token(user_id: int, current_email: str, new_email: str) -> str:
-    # current_email in payload invalidates the token on subsequent email changes.
+def create_email_change_token(user_id: int, current_email: str, new_email: str, token_version: int) -> str:
+    # token_version cancels the pending change when the password changes, current_email when the address does.
     return _encode_typed_token(
-        {"type": "change-email", "user_id": user_id, "current_email": current_email, "new_email": new_email},
+        {
+            "type": "change-email",
+            "user_id": user_id,
+            "current_email": current_email,
+            "new_email": new_email,
+            "token_version": token_version,
+        },
         timedelta(days=EMAIL_CHANGE_EXPIRE_DAYS),
     )
 

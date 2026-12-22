@@ -181,21 +181,19 @@ def request_password_reset(
     """
     email = body.email.lower()
 
-    # Rate limit: per-email cooldown
-    ensure_rate_limit(
-        action="password-reset-request",
-        quota=1,
-        key=email,
-        duration_minutes=PASSWORD_RESET_COOLDOWN_MINUTES,
-    )
-
-    # Rate limit: per-IP daily limit
+    # Before the per-email cooldown, so a refused request doesn't use it up
     ensure_rate_limit(
         action="password-reset-request-ip-daily",
         quota=PASSWORD_RESET_IP_DAILY_LIMIT,
         key=get_client_ip(request),
         duration_minutes=60 * 24,
     )
+
+    response = AuthMessageResponse(message="If an account exists, a reset email has been sent")
+
+    # Per-email cooldown. Silent: someone else may have asked, and the email already sent still works.
+    if rate_limit_wait("password-reset-request", 1, email, PASSWORD_RESET_COOLDOWN_MINUTES, True):
+        return response
 
     user = get_user_by_email(session, email)
 
@@ -216,7 +214,7 @@ def request_password_reset(
         # Log password reset request
         log_event(session, action=EventType.USER_PASSWORD_RESET_REQUEST, user_id=user.id, request=request)
 
-    return AuthMessageResponse(message="If an account exists, a reset email has been sent")
+    return response
 
 
 @router.post(
@@ -275,6 +273,9 @@ def confirm_email_change(
     Token contains user_id, current_email, new_email, exp.
     """
     payload, user = _decode_token_and_get_user(session, body.token, "change-email")
+
+    if payload.get("token_version", 0) != user.token_version:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired token")
 
     # Ensure the current_email in the token matches user's current email
     # This invalidates old tokens if user requested another email change

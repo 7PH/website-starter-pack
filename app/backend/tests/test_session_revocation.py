@@ -15,16 +15,21 @@ import jwt
 import pytest
 from fastapi import HTTPException
 
-from src.constants import JWT_ALGORITHM, JWT_SECRET_KEY
+from src.constants import (
+    JWT_ACCESS_TOKEN_EXPIRE_MINUTES,
+    JWT_ALGORITHM,
+    JWT_IMPERSONATION_EXPIRE_MINUTES,
+    JWT_SECRET_KEY,
+)
 from src.controllers import admin as admin_controller
 from src.controllers import auth as auth_controller
 from src.controllers import users as users_controller
 from src.crud import users as crud_users
 from src.helpers.auth import create_access_token, decode_access_token, get_current_user
-from src.helpers.auth_tokens import create_password_reset_token
+from src.helpers.auth_tokens import create_email_change_token, create_password_reset_token
 from src.models.user import UserBase
 from src.schemas.admin import AdminUserUpdate
-from src.schemas.user import PasswordResetConfirmJWT, UserChangePassword, UserRead
+from src.schemas.user import EmailChangeConfirm, PasswordResetConfirmJWT, UserChangePassword, UserRead
 
 
 def _row(user_id=1, *, token_version=0, is_admin=False, **kwargs) -> UserBase:
@@ -261,6 +266,38 @@ def test_reset_link_works_once():
         with pytest.raises(HTTPException) as exc:
             auth_controller.reset_password(request=MagicMock(), session=MagicMock(), body=body)
     assert exc.value.status_code == 400
+
+
+def test_password_reset_cancels_a_pending_email_change():
+    row = _row(hashed_password="hash")
+    pending = create_email_change_token(row.id, row.email, "new@example.com", row.token_version)
+    reset = PasswordResetConfirmJWT(
+        token=create_password_reset_token(row.id, row.token_version), password="new-password"
+    )
+    with (
+        patch.object(auth_controller, "get_user_or_404", return_value=row),
+        patch.object(auth_controller, "update_user"),
+        patch.object(auth_controller, "log_event"),
+        patch.object(auth_controller, "is_email_taken", return_value=False),
+        patch.object(auth_controller, "sync_existing_user_to_stripe"),
+    ):
+        auth_controller.reset_password(request=MagicMock(), session=MagicMock(), body=reset)
+        with pytest.raises(HTTPException) as exc:
+            auth_controller.confirm_email_change(session=MagicMock(), body=EmailChangeConfirm(token=pending))
+    assert exc.value.status_code == 400
+    assert row.email == "u1@example.com"
+
+
+def test_only_impersonation_tokens_are_short_lived():
+    def minutes(token: str) -> float:
+        payload = decode_access_token(token)
+        return (payload["exp"] - payload["iat"]) / 60
+
+    admin, target = _row(1, is_admin=True), _row(2)
+    impersonation = _impersonation_token(admin, target)
+    refreshed = _refresh(impersonation, admin, target, past_cooldown=True).access_token
+    assert minutes(impersonation) == minutes(refreshed) == JWT_IMPERSONATION_EXPIRE_MINUTES
+    assert minutes(_token(target)) == minutes(_open_as_token(admin, target)) == JWT_ACCESS_TOKEN_EXPIRE_MINUTES
 
 
 def test_admin_demotion_revokes_sessions():
