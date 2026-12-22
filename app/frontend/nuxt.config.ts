@@ -148,6 +148,7 @@ export default defineNuxtConfig({
         // Server-only (NOT exposed to the browser). Used by useApi during SSR
         // to reach the backend over the Docker network rather than the public URL.
         apiInternal: '', // NUXT_API_INTERNAL — e.g. http://backend:80/v1
+        trustedIpHeader: '', // NUXT_TRUSTED_IP_HEADER — set from TRUSTED_IP_HEADER, so SSR calls carry the visitor's IP
         public: {
             appName: 'My App', // NUXT_PUBLIC_APP_NAME
             apiBase: '/api/v1', // NUXT_PUBLIC_API_BASE - relative path, same origin
