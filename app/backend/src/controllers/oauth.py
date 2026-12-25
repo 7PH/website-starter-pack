@@ -7,6 +7,7 @@ Provides endpoints for initiating OAuth flow and handling callbacks.
 import secrets
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
 from ..constants import REAL_NAMES_ENABLED, UPPERCASE_LAST_NAMES, EventType
@@ -162,7 +163,8 @@ async def handle_google_callback(
         )
         create_user(session, user)
 
-        setup_new_user_stripe(session, user, allow_orphan_reuse=False)
+        # Blocking call: on the event loop, a slow Stripe would freeze every request.
+        await run_in_threadpool(setup_new_user_stripe, session, user, allow_orphan_reuse=False)
 
         log_event(
             session,

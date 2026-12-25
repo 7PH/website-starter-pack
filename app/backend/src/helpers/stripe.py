@@ -48,12 +48,17 @@ _DEFAULT_ORG_SUB_STATUS: dict = {
 STRIPE_ENABLED = bool(os.environ.get("STRIPE_API_KEY"))
 STRIPE_API_KEY = os.environ.get("STRIPE_API_KEY", "")
 STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
+STRIPE_TIMEOUT_SECONDS = 10
 
 
 def init_stripe():
     """Initialize Stripe with API key. Call this at app startup."""
     if STRIPE_ENABLED:
         stripe.api_key = STRIPE_API_KEY
+        # The library waits 80s by default, and has no per-call timeout.
+        stripe.default_http_client = stripe.new_default_http_client(
+            timeout=STRIPE_TIMEOUT_SECONDS, verify_ssl_certs=stripe.verify_ssl_certs, proxy=stripe.proxy
+        )
         logger.info("Stripe initialized")
 
 
@@ -196,6 +201,7 @@ def sync_customer(
         logger.warning("Stripe not enabled, skipping customer sync")
         return ""
 
+    # No retries: a user is waiting, and Postgres drops a transaction left idle for 30s.
     try:
         if existing_stripe_id:
             # Update existing customer
@@ -204,33 +210,35 @@ def sync_customer(
                 email=email,
                 name=name,
                 metadata={"user_id": str(user_id)},
+                max_network_retries=0,
             )
             return customer.id
 
         # Search for existing customer by email that we can reuse
-        existing = stripe.Customer.list(email=email, limit=1)
+        existing = stripe.Customer.list(email=email, limit=1, max_network_retries=0)
         if existing.data:
             candidate = existing.data[0]
             linked_user_id = candidate.metadata.get("user_id")
 
-            # Only reuse if customer has our metadata, user no longer exists, and we can check
+            # Reuse if the linked user no longer exists, or is this one (an earlier create whose reply got lost)
             if linked_user_id and check_user_exists is not None:
                 try:
-                    if not check_user_exists(int(linked_user_id)):
-                        # Orphaned customer - safe to reuse
+                    if int(linked_user_id) == user_id or not check_user_exists(int(linked_user_id)):
                         stripe.Customer.modify(
                             candidate.id,
                             name=name,
                             metadata={"user_id": str(user_id)},
+                            max_network_retries=0,
                         )
-                        logger.info(f"Reused orphaned Stripe customer {candidate.id}")
+                        logger.info(f"Reused Stripe customer {candidate.id}")
                         return candidate.id
                 except (ValueError, TypeError):
                     pass  # Invalid linked_user_id, skip reuse
 
         # Create new customer (default path)
         customer = stripe.Customer.create(
-            **{**CUSTOMER_PARAMS, "email": email, "name": name, "metadata": _customer_metadata(user_id=str(user_id))}
+            **{**CUSTOMER_PARAMS, "email": email, "name": name, "metadata": _customer_metadata(user_id=str(user_id))},
+            max_network_retries=0,
         )
         return customer.id
 
