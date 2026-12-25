@@ -1,6 +1,6 @@
 // ⚠️ STARTERPACK CORE — DO NOT MODIFY. This file is managed by the starterpack.
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { STORAGE_OPEN_AS_PREVIOUS_KEY, STORAGE_TOKEN_KEY, useAuth } from '~/stores/useAuth';
 
@@ -89,18 +89,53 @@ describe('"open as" session', () => {
 });
 
 describe('refreshToken', () => {
-    it('ignores an answer that arrives after someone else signed in', async () => {
+    const user = (id: number, accessToken: string) => ({ ...token(accessToken), user: { id } }) as UserTokenUpdate;
+    let answers: { resolve: (token: UserTokenUpdate) => void; reject: (error: unknown) => void }[];
+
+    beforeEach(() => {
+        answers = [];
+        vi.stubGlobal('useRuntimeConfig', () => ({ public: { apiBase: '' } }));
+        vi.stubGlobal('$fetch', () => new Promise((resolve, reject) => answers.push({ resolve, reject })));
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    function refreshAsOwner() {
         const auth = useAuth();
-        auth.saveUserToken(token('owner'));
-        let answer = (_: UserTokenUpdate) => {};
-        vi.stubGlobal('$fetch', () => new Promise((resolve) => (answer = resolve)));
+        auth.saveUserToken(user(1, 'owner'));
+        return { auth, refresh: auth.refreshToken() };
+    }
 
-        const refresh = auth.refreshToken();
-        auth.saveUserToken(token('visitor'));
-        answer(token('owner-refreshed'));
+    it('ignores an answer that arrives after someone else signed in', async () => {
+        const { auth, refresh } = refreshAsOwner();
+        auth.saveUserToken(user(2, 'visitor'));
+        answers[0]!.resolve(user(1, 'owner-refreshed'));
         await refresh;
-        vi.unstubAllGlobals();
-
         expect(auth.token?.access_token).toBe('visitor');
+    });
+
+    it('does not overwrite a sign-in made in another tab', async () => {
+        const { refresh } = refreshAsOwner();
+        localStorage.setItem(STORAGE_TOKEN_KEY, JSON.stringify(user(2, 'visitor')));
+        answers[0]!.resolve(user(1, 'owner-refreshed'));
+        await refresh;
+        expect(localStorage.getItem(STORAGE_TOKEN_KEY)).toContain('visitor');
+    });
+
+    it('does not sign out someone who signed in before the old token was refused', async () => {
+        const { auth, refresh } = refreshAsOwner();
+        auth.saveUserToken(user(2, 'visitor'));
+        answers[0]!.reject({ response: { status: 401 } });
+        await refresh;
+        expect(auth.token?.access_token).toBe('visitor');
+    });
+
+    it('keeps the last answer when two refreshes overlap', async () => {
+        const { auth, refresh } = refreshAsOwner();
+        const second = auth.refreshToken();
+        answers[0]!.resolve(user(1, 'first'));
+        await refresh;
+        answers[1]!.resolve(user(1, 'second'));
+        await second;
+        expect(auth.token?.access_token).toBe('second');
     });
 });

@@ -220,10 +220,12 @@ def _open_as_token(owner: UserBase, account: UserBase) -> str:
     ).access_token
 
 
-def test_refresh_keeps_open_as():
+@pytest.mark.parametrize("past_cooldown", [False, True])
+def test_refresh_keeps_open_as(past_cooldown):
     owner, account = _row(1, token_version=2), _row(3, token_version=5)
     token = _open_as_token(owner, account)
-    refreshed = _refresh(token, owner, account, past_cooldown=True)
+    refreshed = _refresh(token, owner, account, past_cooldown=past_cooldown)
+    assert refreshed.token_parsed.parent_user_id == owner.id
     data = decode_access_token(refreshed.access_token)["data"]
     assert (refreshed.token_parsed.user.id, data["parent_user_id"], data["real_admin_id"]) == (3, 1, None)
     assert (data["token_version"], data["actor_token_version"]) == (5, 2)
