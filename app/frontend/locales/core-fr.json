@@ -239,6 +239,7 @@
                     "title": "Confirmer la suppression du compte",
                     "warning": "Vous êtes sur le point de supprimer définitivement le compte associé à {email}. Cette action est irréversible.",
                     "managedAccounts": "Le compte de vos groupes sera aussi supprimé | Les {n} comptes de vos groupes seront aussi supprimés",
+                    "managedAccountsChanged": "Le nombre de comptes de vos groupes a changé. Vérifiez-le et confirmez à nouveau.",
                     "managedAccountsDescription": "Les personnes qui les utilisent ne pourront plus se connecter, et tout ce qui est enregistré dans ces comptes sera perdu.",
                     "passwordLabel": "Entrez votre mot de passe pour confirmer",
                     "deleteButton": "Supprimer mon compte",

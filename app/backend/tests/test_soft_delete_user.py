@@ -4,9 +4,12 @@
 from unittest.mock import MagicMock, patch
 
 import pytest
+from fastapi import HTTPException
 
+from src.controllers import auth as auth_controller
 from src.crud import users as crud_users
 from src.models.user import UserBase
+from src.schemas.user import AccountDeletionConfirm
 
 
 def _user(stripe_id: str | None) -> UserBase:
@@ -53,7 +56,7 @@ def test_revokes_sessions_and_drops_memberships():
 def test_deletes_owned_groups_of_that_user_only():
     session = MagicMock()
     crud_users.soft_delete_user(session, _user(None))
-    statement = session.execute.call_args_list[0].args[0]
+    statement = session.execute.call_args_list[1].args[0]
     assert statement.table.name == "managed_account_groups"
     assert str(statement.whereclause) == "managed_account_groups.owner_id = :owner_id_1"
     assert statement.compile().params == {"owner_id_1": 1}
@@ -63,9 +66,29 @@ def test_blocked_group_deletion_stops_before_stripe():
     """An app table without a cascade blocks it: the account must stay whole, billing included."""
     user = _user("cus_123")
     session = MagicMock()
-    session.execute.side_effect = RuntimeError("blocked")
+    session.execute.side_effect = [None, RuntimeError("blocked")]
     with patch.object(crud_users, "delete_customer") as delete_customer, pytest.raises(RuntimeError):
         crud_users.soft_delete_user(session, user)
     delete_customer.assert_not_called()
     session.commit.assert_not_called()
     assert user.deleted_at is None
+
+
+@pytest.mark.parametrize("shown", [{}, {"managed_account_count": 2}])
+def test_refuses_when_the_user_was_not_shown_the_current_account_count(shown):
+    """An old page sends no count at all, and accounts may be added after the page loaded."""
+    user = _user(None)
+    with (
+        patch.object(auth_controller, "resolve_deletion_token", return_value=(user, {})),
+        patch.object(auth_controller, "password_matches", return_value=True),
+        patch.object(auth_controller, "count_accounts_for_owner", return_value=3),
+        patch.object(auth_controller, "log_event") as log_event,
+        patch.object(auth_controller, "soft_delete_user") as soft_delete_user,
+        pytest.raises(HTTPException) as error,
+    ):
+        auth_controller.confirm_account_deletion(
+            request=MagicMock(), session=MagicMock(), body=AccountDeletionConfirm(token="t", password="p", **shown)
+        )
+    assert error.value.status_code == 409
+    log_event.assert_not_called()
+    soft_delete_user.assert_not_called()

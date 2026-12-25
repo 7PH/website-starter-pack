@@ -45,15 +45,10 @@ def get_group(session: Session, group_id: int) -> ManagedAccountGroupBase | None
 
 
 def get_group_by_share_token(session: Session, share_token: str) -> ManagedAccountGroupBase | None:
-    """The group behind a public link. None when archived, or when the owner's account was deleted
-    (before v6.21.2, their groups were left behind)."""
     return session.execute(
-        select(ManagedAccountGroupBase)
-        .join(UserBase, UserBase.id == ManagedAccountGroupBase.owner_id)
-        .where(
+        select(ManagedAccountGroupBase).where(
             ManagedAccountGroupBase.share_token == share_token,
             ManagedAccountGroupBase.archived_at.is_(None),
-            UserBase.deleted_at.is_(None),
         )
     ).scalar_one_or_none()
 

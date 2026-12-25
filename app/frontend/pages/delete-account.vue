@@ -8,6 +8,7 @@
  */
 
 import { confirmAccountDeletion, getAccountDeletionInfo } from '~/utils/api/auth';
+import { getErrorStatus } from '~/utils/errors';
 
 const router = useRouter();
 const auth = useAuth();
@@ -49,12 +50,22 @@ async function confirmDeletion() {
 
     isSubmitting.value = true;
     try {
-        await confirmAccountDeletion(token.value, info.value.requires_password ? password.value : null);
+        await confirmAccountDeletion(
+            token.value,
+            info.value.requires_password ? password.value : null,
+            info.value.managed_account_count,
+        );
         auth.logout();
         showSuccess(t('core.account.privacy.confirmPage.success'));
         router.push('/');
     } catch (error) {
-        if (error instanceof Error && /password/i.test(error.message)) {
+        if (getErrorStatus(error) === 409) {
+            info.value = await getAccountDeletionInfo(token.value).catch(() => info.value);
+            showError(
+                new Error(t('core.account.privacy.confirmPage.managedAccountsChanged')),
+                'core.account.privacy.confirmPage.failed',
+            );
+        } else if (error instanceof Error && /password/i.test(error.message)) {
             passwordError.value = t('core.account.privacy.confirmPage.wrongPassword');
         } else {
             showError(error, 'core.account.privacy.confirmPage.failed');

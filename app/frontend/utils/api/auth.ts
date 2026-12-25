@@ -52,7 +52,16 @@ export async function getAccountDeletionInfo(token: string): Promise<AccountDele
 /**
  * Confirm account deletion using token from the deletion email.
  * Password is required for password-auth users; OAuth-only users pass null.
+ * `managedAccountCount` is the number shown to the user: a 409 means it changed since.
  */
-export async function confirmAccountDeletion(token: string, password: string | null): Promise<void> {
-    return useApi().post<void>('/account-deletions/confirm', { token, password });
+export async function confirmAccountDeletion(
+    token: string,
+    password: string | null,
+    managedAccountCount = 0,
+): Promise<void> {
+    return useApi().post<void>('/account-deletions/confirm', {
+        token,
+        password,
+        managed_account_count: managedAccountCount,
+    });
 }

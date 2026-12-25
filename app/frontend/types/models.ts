@@ -160,6 +160,7 @@ export type EmailMasked = string;
 export type ManagedAccountCount = number;
 export type Token = string;
 export type Password2 = string | null;
+export type ManagedAccountCount1 = number;
 export type Id2 = number;
 export type Email3 = string | null;
 export type Username4 = string | null;
@@ -174,7 +175,7 @@ export type ManagedAccountGroupId1 = number | null;
 export type CreatedAt1 = string | null;
 export type DeletedAt = string | null;
 export type Organizations1 = UserOrganizationInfo[];
-export type ManagedAccountCount1 = number;
+export type ManagedAccountCount2 = number;
 export type DisplayLabel2 = string | null;
 export type Username5 = string | null;
 export type FirstName5 = string | null;
@@ -738,6 +739,7 @@ export interface AccountDeletionInfo {
 export interface AccountDeletionConfirm {
   token: Token;
   password?: Password2;
+  managed_account_count?: ManagedAccountCount1;
 }
 /**
  * Extended user info for admin view.
@@ -758,7 +760,7 @@ export interface AdminUserRead {
   deleted_at?: DeletedAt;
   custom_data?: UserCustomData;
   organizations?: Organizations1;
-  managed_account_count?: ManagedAccountCount1;
+  managed_account_count?: ManagedAccountCount2;
   display_label?: DisplayLabel2;
 }
 /**

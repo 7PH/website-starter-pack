@@ -362,12 +362,20 @@ def confirm_account_deletion(
     if user.auth_method == "password" and not password_matches(user, body.password):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid password")
 
+    # Deleted for good along with the owner, so never without having told them.
+    managed_account_count = count_accounts_for_owner(session, user.id)
+    if body.managed_account_count != managed_account_count:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"This also deletes {managed_account_count} managed accounts. Reload the page to confirm.",
+        )
+
     # Log before anonymization so the original user_id is captured
     log_event(
         session,
         action=EventType.USER_DELETE_COMPLETE,
         user_id=user.id,
-        details={"managed_accounts": count_accounts_for_owner(session, user.id)},
+        details={"managed_accounts": managed_account_count},
         request=request,
     )
 
