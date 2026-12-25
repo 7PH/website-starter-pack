@@ -8,12 +8,9 @@ definePageMeta({
 
 const { t } = useI18n();
 const route = useRoute();
-const router = useRouter();
-const { showError } = useToastHelpers();
 const api = useApi();
-const accessCode = useAccessCode();
-const auth = useAuth();
 const pickerLink = usePickerLink();
+const { code, codeError, isSigningIn, replacesAccount, confirmSwitch, openPersonalLink, signIn } = useCodeSignIn();
 
 const token = computed(() => String(route.params.token));
 
@@ -22,34 +19,10 @@ const isLoading = ref(true);
 const notFound = ref(false);
 
 const selectedId = ref<number | null>(null);
-const code = ref('');
-const isSigningIn = ref(false);
-
-// Signing in here replaces the session in every tab. An owner or admin opening their own group's link must be asked
-// first, or they're silently switched to a managed account. Managed accounts switching between themselves need no warning.
-const switchConfirmed = ref(false);
-const replacesAccount = computed(
-    () => auth.isLoggedIn && auth.user?.managed_account_group_id == null && !switchConfirmed.value,
-);
-// Personal link waiting for that answer. Its code stays in the address bar until then, so a reload or "Go back" keeps it.
-let pendingPersonalLink: { id: number; code: string } | null = null;
-
-function confirmSwitch() {
-    switchConfirmed.value = true;
-    if (pendingPersonalLink) signInWithPersonalLink(pendingPersonalLink);
-}
-
-function signInWithPersonalLink(link: { id: number; code: string }) {
-    // Drop the code from the address bar and history before signing in.
-    history.replaceState(history.state, '', window.location.pathname + window.location.search);
-    selectedId.value = link.id;
-    code.value = link.code;
-    signIn();
-}
 
 // A personal link (e.g. a printed QR code) carries `#a=<managed account id>&code=<code>`.
 // It lives in the fragment so the code never reaches the server or its logs.
-function personalLink(): { id: number; code: string } | null {
+function personalLink(): FullCode | null {
     const params = new URLSearchParams(window.location.hash.slice(1));
     const id = Number(params.get('a'));
     const personalCode = params.get('code');
@@ -63,8 +36,9 @@ async function load() {
         payload.value = await api.get<PublicPickerPayload>(`/c/${token.value}`);
         const link = personalLink();
         if (link && payload.value.members.some((m) => m.managed_account_id === link.id)) {
-            if (replacesAccount.value) pendingPersonalLink = link;
-            else signInWithPersonalLink(link);
+            selectedId.value = link.id;
+            code.value = link.code;
+            openPersonalLink(link);
             return;
         }
         // Pre-select the last name this browser used, if any.
@@ -94,38 +68,15 @@ watchEffect(() => {
 
 const selected = computed(() => payload.value?.members.find((m) => m.managed_account_id === selectedId.value) ?? null);
 
-// Inline under the field: a corner toast fades before a pupil reads it, and the backend detail is English.
-const codeError = ref('');
-const codeInput = useTemplateRef<{ inputRef?: HTMLInputElement }>('codeInput');
-const CODE_ERROR_KEYS: Record<number, string> = {
-    401: 'core.managed_accounts.signInFailed',
-    429: 'core.errors.tooManyRequests',
-};
-watch(code, () => (codeError.value = ''));
+// Shortest code issued before full codes: below that, "28 9ZZ" is a short code typed with a space.
+const SHORT_CODE_LENGTH = 5;
 
-async function signIn() {
-    if (!selectedId.value || !code.value.trim()) return;
-    isSigningIn.value = true;
-    try {
-        await accessCode.signInWithCode({
-            managedAccountId: selectedId.value,
-            code: code.value.trim(),
-        });
-        await router.push('/');
-    } catch (error) {
-        const key = CODE_ERROR_KEYS[getErrorStatus(error) ?? 0];
-        const wait = getErrorStatus(error) === 429 ? getRetryAfter(error) : undefined;
-        if (wait) codeError.value = t('core.managed_accounts.tryAgainIn', { wait: formatWait(wait) });
-        else if (key) codeError.value = t(key);
-        else showError(error, 'core.managed_accounts.signInFailed');
-    } finally {
-        isSigningIn.value = false;
-    }
-    // Back in the field, so the next try starts by typing (the button keeps focus otherwise).
-    if (codeError.value) {
-        await nextTick();
-        codeInput.value?.inputRef?.focus();
-    }
+function submit() {
+    if (!selectedId.value) return;
+    const fullCode = readFullCode(code.value);
+    // A full code signs in the account it names, whoever was picked.
+    if (fullCode && fullCode.code.replace(/[\s-]/g, '').length >= SHORT_CODE_LENGTH) signIn(fullCode);
+    else signIn({ id: selectedId.value, code: code.value });
 }
 
 function back() {
@@ -147,24 +98,7 @@ function back() {
             icon="i-lucide-link-2-off"
         />
 
-        <UCard v-else-if="payload && replacesAccount">
-            <div class="flex flex-col gap-4 text-center">
-                <UIcon name="i-lucide-user-round-x" class="mx-auto size-10 text-warning" />
-                <p class="text-base font-medium">
-                    {{
-                        t('core.managed_accounts.switchWarning', { name: auth.user?.display_label ?? auth.user?.email })
-                    }}
-                </p>
-                <div class="flex flex-wrap justify-center gap-2">
-                    <UButton :label="t('core.managed_accounts.switchBack')" color="neutral" variant="outline" to="/" />
-                    <UButton
-                        :label="t('core.managed_accounts.switchContinue')"
-                        color="warning"
-                        @click="confirmSwitch"
-                    />
-                </div>
-            </div>
-        </UCard>
+        <ManagedAccountsSwitchWarning v-else-if="payload && replacesAccount" @confirm="confirmSwitch" />
 
         <template v-else-if="payload">
             <header class="picker__header">
@@ -197,9 +131,11 @@ function back() {
                         }}
                     </button>
                 </div>
+                <!-- For someone moved to another group: their name is gone from this list. -->
+                <ManagedAccountsCodeLink class="mt-6" />
             </div>
 
-            <form v-else class="picker__form" @submit.prevent="signIn">
+            <div v-else class="picker__form">
                 <div class="picker__selected">
                     <p class="picker__selected-name">
                         {{
@@ -211,24 +147,14 @@ function back() {
                         {{ t('core.managed_accounts.notMe') }}
                     </UButton>
                 </div>
-                <UFormField :label="t('core.managed_accounts.code')" :error="codeError || undefined" class="w-full">
-                    <UInput
-                        ref="codeInput"
-                        v-model="code"
-                        autofocus
-                        autocomplete="off"
-                        autocapitalize="characters"
-                        spellcheck="false"
-                        :placeholder="t('core.managed_accounts.codePlaceholder')"
-                        size="lg"
-                        class="w-full"
-                        :ui="{ base: 'font-mono tracking-widest text-center' }"
-                    />
-                </UFormField>
-                <UButton type="submit" color="primary" block size="lg" :loading="isSigningIn" :disabled="!code.trim()">
-                    {{ t('core.managed_accounts.signIn') }}
-                </UButton>
-            </form>
+                <ManagedAccountsCodeForm
+                    v-model="code"
+                    :error="codeError"
+                    :loading="isSigningIn"
+                    :placeholder="t('core.managed_accounts.codePlaceholder')"
+                    @submit="submit"
+                />
+            </div>
         </template>
     </div>
 </template>

@@ -1,11 +1,13 @@
 <!-- ⚠️ STARTERPACK CORE — DO NOT MODIFY. This file is managed by the starterpack. -->
 
 <script lang="ts" setup>
+import DefaultAccountName from '~/components/managed-accounts/AccountName.vue';
+
 definePageMeta({
     middleware: ['managed-accounts-enabled', 'auth'],
 });
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const auth = useAuth();
@@ -13,6 +15,8 @@ const { showError, showSuccess } = useToastHelpers();
 const composable = useManagedAccountGroup();
 const modal = useModalStore();
 const { shareUrl, copyShareLink: copyShare } = useShareLink();
+const AccountName = useOverridable('ManagedAccountName', DefaultAccountName);
+const GroupIntro = useOverridable('ManagedAccountGroupIntro', () => null);
 
 const groupId = computed(() => Number(route.params.id));
 
@@ -23,10 +27,16 @@ const showAddAccount = ref(false);
 const showBulkImport = ref(false);
 const showEditGroup = ref(false);
 const newAccountName = ref('');
+const newAccountError = ref('');
 const editGroupName = ref('');
 const isMutating = ref(false);
+// The account whose code is shown
+const codeAccount = ref<ManagedAccountRead | null>(null);
 
 const group = computed(() => groups.value.find((g) => g.id === groupId.value) || null);
+const sortedAccounts = computed(() =>
+    [...accounts.value].sort((a, b) => (a.display_name ?? '').localeCompare(b.display_name ?? '', locale.value)),
+);
 const otherGroups = computed(() => groups.value.filter((g) => g.id !== groupId.value && !g.archived_at));
 
 // UTable doesn't propagate the row generic into slot props, so cast once here.
@@ -101,7 +111,16 @@ async function loadAll() {
     }
 }
 
-onMounted(loadAll);
+onMounted(async () => {
+    await loadAll();
+    // `?add=1` and `?add=list` arrive with the window open, once: a reload shouldn't open it again.
+    const { add, ...query } = route.query;
+    if (!add || !group.value) return;
+    if (add === 'list') showBulkImport.value = true;
+    else showAddAccount.value = true;
+    router.replace({ query });
+});
+watch(newAccountName, () => (newAccountError.value = ''));
 
 async function copyShareLink() {
     if (!group.value) return;
@@ -191,13 +210,17 @@ async function deleteGroup() {
 async function addAccount() {
     const display_name = newAccountName.value.trim();
     if (!display_name) return;
+    if (accounts.value.some((a) => nameKey(a.display_name ?? '') === nameKey(display_name))) {
+        newAccountError.value = t('core.managed_accounts.nameTaken', { name: display_name });
+        return;
+    }
     isMutating.value = true;
     try {
         const created = await composable.createAccount(groupId.value, { display_name });
         accounts.value = [...accounts.value, created.account];
-        showSuccess(t('core.managed_accounts.accountCreated'));
         newAccountName.value = '';
         showAddAccount.value = false;
+        codeAccount.value = created.account;
     } catch (error) {
         showError(error, 'core.managed_accounts.accountCreateFailed');
     } finally {
@@ -219,7 +242,7 @@ async function reissueCode(account: ManagedAccountRead) {
     try {
         const updated = await composable.reissueCode(account.id);
         accounts.value = accounts.value.map((a) => (a.id === updated.id ? updated : a));
-        showSuccess(t('core.managed_accounts.codeReissued'));
+        codeAccount.value = updated;
     } catch (error) {
         showError(error, 'core.managed_accounts.codeReissueFailed');
     }
@@ -264,16 +287,6 @@ async function openAs(account: ManagedAccountRead) {
         await router.push('/');
     } catch (error) {
         showError(error, 'core.managed_accounts.openAsFailed');
-    }
-}
-
-async function copyCode(account: ManagedAccountRead) {
-    if (!account.code) return;
-    try {
-        await navigator.clipboard.writeText(account.code);
-        showSuccess(t('core.managed_accounts.codeCopied'));
-    } catch (error) {
-        showError(error, 'core.managed_accounts.codeCopyFailed');
     }
 }
 </script>
@@ -321,6 +334,7 @@ async function copyCode(account: ManagedAccountRead) {
             </div>
 
             <template v-else-if="group">
+                <component :is="GroupIntro" :group="group" :accounts="accounts" />
                 <section class="accounts-section">
                     <div class="section-header">
                         <h2 class="section-title">
@@ -353,29 +367,21 @@ async function copyCode(account: ManagedAccountRead) {
                     />
 
                     <UCard v-else :ui="{ body: 'p-0 sm:p-0' }">
-                        <UTable :columns="accountColumns" :data="accounts">
+                        <UTable :columns="accountColumns" :data="sortedAccounts">
                             <template #display_name-cell="{ row }">
-                                <span class="account-name">
-                                    {{
-                                        acc(row).display_name || t('core.user.display.fallback_id', { id: acc(row).id })
-                                    }}
-                                </span>
+                                <component :is="AccountName" :account="acc(row)" />
                             </template>
 
                             <template #code-cell="{ row }">
-                                <div v-if="acc(row).code" class="code-cell">
-                                    <code class="code-cell__value">
-                                        {{ acc(row).code }}
-                                    </code>
-                                    <UButton
-                                        color="neutral"
-                                        variant="ghost"
-                                        icon="i-lucide-clipboard"
-                                        size="xs"
-                                        :title="t('core.managed_accounts.copyCode')"
-                                        @click="copyCode(acc(row))"
-                                    />
-                                </div>
+                                <UButton
+                                    v-if="acc(row).code"
+                                    :label="t('core.managed_accounts.code')"
+                                    color="neutral"
+                                    variant="outline"
+                                    icon="i-lucide-qr-code"
+                                    size="sm"
+                                    @click="codeAccount = acc(row)"
+                                />
                                 <span v-else class="code-cell__missing">—</span>
                             </template>
 
@@ -407,7 +413,21 @@ async function copyCode(account: ManagedAccountRead) {
             </template>
         </div>
 
-        <ManagedAccountsBulkImportModal v-model:open="showBulkImport" :group-id="groupId" @imported="loadAll" />
+        <ManagedAccountsBulkImportModal
+            v-model:open="showBulkImport"
+            :group-id="groupId"
+            :accounts="accounts"
+            @imported="loadAll"
+        />
+
+        <ManagedAccountsCodeModal
+            v-if="codeAccount?.code"
+            :id="codeAccount.id"
+            open
+            :name="codeAccount.display_name || t('core.user.display.fallback_id', { id: codeAccount.id })"
+            :code="codeAccount.code"
+            @update:open="codeAccount = null"
+        />
 
         <UModal v-model:open="showAddAccount">
             <template #content>
@@ -420,7 +440,11 @@ async function copyCode(account: ManagedAccountRead) {
                     </template>
 
                     <form class="create-form" @submit.prevent="addAccount">
-                        <UFormField :label="t('core.managed_accounts.accountName')" required>
+                        <UFormField
+                            :label="t('core.managed_accounts.accountName')"
+                            :error="newAccountError || undefined"
+                            required
+                        >
                             <UInput
                                 v-model="newAccountName"
                                 :placeholder="t('core.managed_accounts.accountNamePlaceholder')"
@@ -526,19 +550,6 @@ async function copyCode(account: ManagedAccountRead) {
 
 .section-actions {
     @apply flex items-center gap-2;
-}
-
-.account-name {
-    @apply font-medium text-gray-900 dark:text-gray-100;
-}
-
-.code-cell {
-    @apply flex items-center gap-2;
-}
-
-.code-cell__value {
-    @apply font-mono text-sm tracking-wider text-gray-700 dark:text-gray-200
-           bg-gray-100 dark:bg-gray-800 px-2 py-0.5 rounded;
 }
 
 .code-cell__missing {

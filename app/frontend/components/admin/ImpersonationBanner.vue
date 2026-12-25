@@ -59,6 +59,8 @@ async function stopOpenAs() {
             <span v-else class="text-sm">
                 {{ t('core.managed_accounts.viewingAs') }} <strong>{{ userDisplay.label(auth.user) }}</strong>
             </span>
+            <!-- For app-owned layouts -->
+            <slot v-if="!auth.isImpersonating" name="open-as-actions" />
             <UButton
                 :label="
                     auth.isImpersonating
@@ -79,7 +81,7 @@ async function stopOpenAs() {
 <style scoped>
 .impersonation-banner {
     background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
-    color: white;
+    color: #111827;
     padding: 0.5rem 1rem;
     position: sticky;
     top: 0;

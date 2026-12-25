@@ -162,6 +162,7 @@ function switchMode(newMode: AuthMode) {
                     @click="switchMode('signup')"
                 />
             </p>
+            <ManagedAccountsCodeLink />
         </form>
 
         <!-- Signup Form -->

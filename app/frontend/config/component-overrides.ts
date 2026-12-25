@@ -14,6 +14,9 @@ import type { Component } from 'vue';
  * - 'OrganizationsSubscriptionModal' - Organization plan picker.
  *     Props: `open` (v-model), `plans`, `isLoading`, `subscribingPriceId`. Emits `subscribe`.
  * - 'MessagesPageActions' - Custom actions header on messages list page
+ * - 'ManagedAccountName' - Name's cell in a managed account group's table. Prop: `account: ManagedAccountRead`.
+ * - 'ManagedAccountGroupIntro' - Shown above the accounts of a group, nothing by default.
+ *     Props: `group: ManagedAccountGroupRead`, `accounts: ManagedAccountRead[]`.
  * - 'CmsPageContent' - Look of a free CMS page (CMS_ENABLED). Prop: `page: CmsPageRead`.
  * - 'ModalAuth' - Custom authentication flow
  * - 'Breadcrumb' - Custom breadcrumb visual.

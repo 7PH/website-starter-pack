@@ -9,13 +9,14 @@
  * toggle swaps order before composing the display name as `"First LASTNAME"`; it
  * turns on by itself when the list reads like "MARTIN Alice".
  *
- * Submission posts to `/me/managed-account-groups/:id/managed-accounts/bulk`,
- * which silently dedupes against existing names in the group.
+ * Names already in the group or repeated in the list are marked and left out.
  */
 
 const props = defineProps<{
     open: boolean;
     groupId: number;
+    /** Accounts already in the group */
+    accounts: ManagedAccountRead[];
 }>();
 
 const emit = defineEmits<{
@@ -116,15 +117,27 @@ const preview = computed<PreviewRow[]>(() => {
         .filter((s) => s.display_name);
 });
 
-const canSubmit = computed(() => !submitting.value && preview.value.length > 0);
+const duplicates = computed(() =>
+    duplicateNames(
+        preview.value.map((p) => p.display_name),
+        props.accounts.map((a) => a.display_name ?? ''),
+    ),
+);
+const toAdd = computed(() => preview.value.filter((_, i) => !duplicates.value[i]));
+// Useless for a list of first names. Kept once used, or a wrong separator would hide the way back.
+const showOptions = computed(
+    () => userOverrodeDelimiter.value || userOverrodeOrder.value || preview.value.some((p) => p.last_name),
+);
+
+const canSubmit = computed(() => !submitting.value && toAdd.value.length > 0);
 
 async function submit() {
     if (!canSubmit.value) return;
     submitting.value = true;
     try {
-        // canSubmit guarantees preview is non-empty; cast satisfies the
+        // canSubmit guarantees toAdd is non-empty; cast satisfies the
         // generated [ManagedAccountCreate, ...ManagedAccountCreate[]] tuple.
-        const accounts = preview.value.map((p) => ({ display_name: p.display_name })) as [
+        const accounts = toAdd.value.map((p) => ({ display_name: p.display_name })) as [
             ManagedAccountCreate,
             ...ManagedAccountCreate[],
         ];
@@ -132,7 +145,7 @@ async function submit() {
         showSuccess(
             t('core.managed_accounts.import.importSuccess', {
                 n: result.accounts.length,
-                skipped: result.skipped,
+                skipped: preview.value.length - result.accounts.length,
             }),
         );
         emit('imported', result.accounts.length);
@@ -166,7 +179,7 @@ async function submit() {
                         class="w-full font-mono text-sm"
                     />
 
-                    <div class="import-options">
+                    <div v-if="showOptions" class="import-options">
                         <UFormField :label="t('core.managed_accounts.import.delimiter')">
                             <USelect
                                 :model-value="selectedDelimiter"
@@ -190,6 +203,7 @@ async function submit() {
                                     <th>{{ t('core.managed_accounts.import.colFirstName') }}</th>
                                     <th>{{ t('core.managed_accounts.import.colLastName') }}</th>
                                     <th>{{ t('core.managed_accounts.import.colDisplayName') }}</th>
+                                    <th />
                                 </tr>
                             </thead>
                             <tbody>
@@ -197,6 +211,11 @@ async function submit() {
                                     <td>{{ row.first_name }}</td>
                                     <td class="font-semibold">{{ row.last_name }}</td>
                                     <td class="text-gray-500 dark:text-gray-400">{{ row.display_name }}</td>
+                                    <td>
+                                        <span v-if="duplicates[i]" class="text-amber-700 dark:text-amber-400">
+                                            {{ t(`core.managed_accounts.import.${duplicates[i]}`) }}
+                                        </span>
+                                    </td>
                                 </tr>
                             </tbody>
                         </table>
@@ -215,7 +234,7 @@ async function submit() {
                             @click="isOpen = false"
                         />
                         <UButton
-                            :label="t('core.managed_accounts.import.importSubmit', { n: preview.length })"
+                            :label="t('core.managed_accounts.import.importSubmit', { n: toAdd.length })"
                             :loading="submitting"
                             :disabled="!canSubmit"
                             @click="submit"
