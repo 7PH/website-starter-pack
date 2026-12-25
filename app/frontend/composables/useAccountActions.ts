@@ -128,24 +128,50 @@ export function useAccountActions() {
 
     /**
      * Request password reset email.
-     * Always shows success to prevent email enumeration.
+     * Only fails on errors that say nothing about the address (network, rate limit, server):
+     * any other one shows success, to prevent email enumeration.
+     * Pass `onError` to show the failure in the form instead of a toast.
      */
-    async function requestPasswordReset(email: string): Promise<boolean> {
-        try {
-            await authApi.requestPasswordReset(email);
-        } catch {
-            // Ignore errors - always show success to prevent email enumeration
-        }
-
-        showSuccess(t('core.auth.passwordResetSent'), t('core.auth.passwordResetSentDescription'));
-        return true;
+    async function requestPasswordReset(
+        email: string,
+        onError?: (message: string, status?: number) => void,
+    ): Promise<boolean> {
+        return withToast(
+            async () => {
+                try {
+                    await authApi.requestPasswordReset(email);
+                } catch (error) {
+                    const status = getErrorStatus(error);
+                    if (status === 429) throw error;
+                    if (!status || status >= 500) throw new Error(t('core.auth.passwordResetRequestFailed'));
+                }
+            },
+            '',
+            'core.errors.generic',
+            () => showSuccess(t('core.auth.passwordResetSent'), t('core.auth.passwordResetSentDescription')),
+            undefined,
+            onError,
+        );
     }
 
     /**
      * Reset password with token from email link.
+     * Pass `onError` to show the failure in the form instead of a toast.
      */
-    async function resetPassword(token: string, password: string): Promise<boolean> {
-        return withToast(() => authApi.resetPassword(token, password), 'core.auth.passwordResetSuccess');
+    async function resetPassword(
+        token: string,
+        password: string,
+        onError?: (message: string, status?: number) => void,
+    ): Promise<boolean> {
+        return withToast(
+            () => authApi.resetPassword(token, password),
+            'core.auth.passwordResetSuccess',
+            'core.errors.generic',
+            undefined,
+            // 404: the account was deleted since.
+            { 400: 'core.auth.invalidResetLinkDescription', 404: 'core.auth.invalidResetLinkDescription' },
+            onError,
+        );
     }
 
     /**
