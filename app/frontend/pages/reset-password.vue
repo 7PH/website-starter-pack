@@ -11,26 +11,25 @@ const { t } = useI18n();
 
 const status = ref<'loading' | 'closed' | 'no-token'>('loading');
 
-async function openResetModal() {
-    const token = window.location.hash.substring(1);
-    if (!token) {
-        status.value = 'no-token';
-        return;
-    }
+let token = '';
 
-    const success = await modal.open<boolean>('auth', {
-        initialMode: 'reset-password',
-        resetToken: token,
-    });
-
+async function openAuthModal(initialMode: 'reset-password' | 'forgot-password') {
+    const success = await modal.open<boolean>('auth', { initialMode, resetToken: token });
     if (success) {
         router.push('/');
-    } else {
+    } else if (token) {
         status.value = 'closed';
     }
 }
 
-onMounted(openResetModal);
+onMounted(() => {
+    token = window.location.hash.substring(1);
+    if (token) {
+        openAuthModal('reset-password');
+    } else {
+        status.value = 'no-token';
+    }
+});
 </script>
 
 <template>
@@ -44,7 +43,7 @@ onMounted(openResetModal);
                 <h2 class="mt-4 text-xl font-semibold">{{ t('core.auth.invalidResetLink') }}</h2>
                 <p class="mt-2 text-gray-600 dark:text-gray-400">{{ t('core.auth.invalidResetLinkDescription') }}</p>
                 <div class="mt-4 flex flex-wrap justify-center gap-2">
-                    <UButton :label="t('core.auth.requestNewLink')" to="/login?mode=forgot-password" />
+                    <UButton :label="t('core.auth.requestNewLink')" @click="openAuthModal('forgot-password')" />
                     <UButton :label="t('core.common.goToHome')" color="neutral" variant="outline" to="/" />
                 </div>
             </div>
@@ -54,12 +53,12 @@ onMounted(openResetModal);
                 <h2 class="mt-4 text-xl font-semibold">{{ t('core.auth.passwordNotChanged') }}</h2>
                 <p class="mt-2 text-gray-600 dark:text-gray-400">{{ t('core.auth.passwordNotChangedDescription') }}</p>
                 <div class="mt-4 flex flex-wrap justify-center gap-2">
-                    <UButton :label="t('core.auth.resetPassword')" @click="openResetModal" />
+                    <UButton :label="t('core.auth.resetPassword')" @click="openAuthModal('reset-password')" />
                     <UButton
                         :label="t('core.auth.requestNewLink')"
                         color="neutral"
                         variant="outline"
-                        to="/login?mode=forgot-password"
+                        @click="openAuthModal('forgot-password')"
                     />
                 </div>
             </div>
