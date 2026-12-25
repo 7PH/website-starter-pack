@@ -7,6 +7,19 @@ export const STORAGE_TOKEN_KEY = 'user-token';
 // the owner's original token so we can restore it on "back to my account".
 export const STORAGE_OPEN_AS_PREVIOUS_KEY = 'user-token-before-open-as';
 
+function storedToken(): UserTokenUpdate | null {
+    try {
+        return JSON.parse(localStorage.getItem(STORAGE_TOKEN_KEY) ?? 'null');
+    } catch {
+        return null;
+    }
+}
+
+/** Whose session a token is, and who opened it. Stays the same when the token is refreshed. */
+function sessionOf(token: UserTokenUpdate | null): string {
+    return [token?.user?.id, token?.token_parsed?.parent_user_id, token?.token_parsed?.real_admin_id].join();
+}
+
 /**
  * Authentication store for managing user sessions.
  * Handles token persistence in localStorage and provides auth state.
@@ -69,14 +82,10 @@ export const useAuth = defineStore('auth', {
             if (import.meta.server) {
                 return;
             }
-            try {
-                const stored = JSON.parse(localStorage.getItem(STORAGE_TOKEN_KEY) ?? 'null') as UserTokenUpdate | null;
-                if (stored && stored.access_token !== this.token?.access_token) {
-                    this.token = stored;
-                    return;
-                }
-            } catch {
-                // Unreadable storage: log out below.
+            const stored = storedToken();
+            if (stored && stored.access_token !== this.token?.access_token) {
+                this.token = stored;
+                return;
             }
             // An "open as" session ending leaves the owner's own one, stashed and still valid
             if (!this.restoreOwner()) this.logout();
@@ -158,23 +167,22 @@ export const useAuth = defineStore('auth', {
                 return;
             }
 
-            const sent = this.token.access_token;
-            // Someone may sign in or out while the answer is on its way: it's not theirs
-            const isStale = () => this.token?.access_token !== sent;
+            const sent = this.token;
             try {
                 const apiBase = useRuntimeConfig().public.apiBase;
                 const freshToken = await $fetch<UserTokenUpdate>(`${apiBase}/users/me/token`, {
                     method: 'PUT',
                     headers: {
-                        Authorization: `Bearer ${sent}`,
+                        Authorization: `Bearer ${sent.access_token}`,
                     },
                 });
-                if (!isStale()) this.saveUserToken(freshToken);
+                // Someone may have signed in or out meanwhile, maybe in another tab: don't put this session back
+                if (sessionOf(storedToken()) === sessionOf(sent)) this.saveUserToken(freshToken);
             } catch (error) {
                 // Only a 401 means the token is dead. Network errors and 5xx must not log out:
                 // logout() wipes localStorage, so one blip would force a real re-login.
                 const status = (error as { response?: { status?: number } })?.response?.status;
-                if (status === 401 && !isStale()) {
+                if (status === 401 && this.token?.access_token === sent.access_token) {
                     this.dropRefusedToken();
                 }
             }
