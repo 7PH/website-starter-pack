@@ -147,16 +147,22 @@ def sync_existing_user_to_stripe(user: UserBase) -> None:
 
     No-op if Stripe is disabled or the user has no stripe_id yet (use
     :func:`setup_new_user_stripe` for the create path).
+
+    Never raises when Stripe fails: the change is already saved. Stripe keeps the
+    old values until the next profile or email change.
     """
     from . import stripe as stripe_helper
 
     if stripe_helper.is_enabled() and user.stripe_id:
-        stripe_helper.sync_customer(
-            user_id=user.id,
-            email=user.email,
-            name=billing_name(user),
-            existing_stripe_id=user.stripe_id,
-        )
+        try:
+            stripe_helper.sync_customer(
+                user_id=user.id,
+                email=user.email,
+                name=billing_name(user),
+                existing_stripe_id=user.stripe_id,
+            )
+        except HTTPException:
+            logger.error("Stripe still has the old name or email of user %s", user.id)
 
 
 def setup_new_user_stripe(session: Session, user: UserBase, *, allow_orphan_reuse: bool = True) -> None:
