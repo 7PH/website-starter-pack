@@ -94,6 +94,15 @@ async function confirmDeletion() {
                     </p>
                 </div>
 
+                <UAlert
+                    v-if="info?.managed_account_count"
+                    color="error"
+                    variant="subtle"
+                    icon="i-lucide-users"
+                    :title="t('core.account.privacy.confirmPage.managedAccounts', info.managed_account_count)"
+                    :description="t('core.account.privacy.confirmPage.managedAccountsDescription')"
+                />
+
                 <UFormField
                     v-if="info?.requires_password"
                     :label="t('core.account.privacy.confirmPage.passwordLabel')"

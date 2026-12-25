@@ -161,9 +161,11 @@ async function setCmsEditor(value: boolean) {
 }
 
 async function deleteUser() {
+    const count = user.value?.managed_account_count;
+    const owned = count ? ` This also deletes the ${count} managed account(s) in their groups.` : '';
     const confirmed = await modal.open('confirm', {
         title: 'Delete User',
-        message: `Are you sure you want to delete ${label.value}? This action cannot be undone.`,
+        message: `Are you sure you want to delete ${label.value}?${owned} This action cannot be undone.`,
         confirmText: 'Delete',
         confirmColor: 'error',
     });

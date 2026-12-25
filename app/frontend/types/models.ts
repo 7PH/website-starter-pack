@@ -157,6 +157,7 @@ export type TokenType = string;
 export type Email2 = string;
 export type RequiresPassword = boolean;
 export type EmailMasked = string;
+export type ManagedAccountCount = number;
 export type Token = string;
 export type Password2 = string | null;
 export type Id2 = number;
@@ -173,6 +174,7 @@ export type ManagedAccountGroupId1 = number | null;
 export type CreatedAt1 = string | null;
 export type DeletedAt = string | null;
 export type Organizations1 = UserOrganizationInfo[];
+export type ManagedAccountCount1 = number;
 export type DisplayLabel2 = string | null;
 export type Username5 = string | null;
 export type FirstName5 = string | null;
@@ -728,6 +730,7 @@ export interface UserPasswordResetRequest {
 export interface AccountDeletionInfo {
   requires_password: RequiresPassword;
   email_masked: EmailMasked;
+  managed_account_count?: ManagedAccountCount;
 }
 /**
  * Confirm account deletion with JWT token and optional password.
@@ -755,6 +758,7 @@ export interface AdminUserRead {
   deleted_at?: DeletedAt;
   custom_data?: UserCustomData;
   organizations?: Organizations1;
+  managed_account_count?: ManagedAccountCount1;
   display_label?: DisplayLabel2;
 }
 /**

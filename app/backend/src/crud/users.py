@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from ..helpers.auth import revoke_sessions
 from ..helpers.stripe import delete_customer
+from ..models.managed_account_group import ManagedAccountGroupBase
 from ..models.organization import UserOrganizationBase
 from ..models.user import UserBase
 
@@ -99,7 +100,12 @@ def soft_delete_user(session: Session, user: UserBase) -> None:
     every PII column. The record is preserved for audit trail / FK integrity.
     The 'deleted' branch of users_auth_integrity has no column requirements,
     so nulling everything is accepted by the CHECK constraint.
+
+    The managed account groups the user owns are deleted for good, with their accounts:
+    nobody else could manage them, and their public page would keep listing names.
     """
+    # Before the Stripe call: if an app table blocks the cascade, nothing has been deleted yet.
+    session.execute(delete(ManagedAccountGroupBase).where(ManagedAccountGroupBase.owner_id == user.id))
     # Otherwise the subscription keeps billing an account nobody can log into, and a new
     # signup with the same email would take over the orphaned customer.
     if user.stripe_id:

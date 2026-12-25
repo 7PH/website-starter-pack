@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from ..constants import USERNAMES_ENABLED, EventType
 from ..crud.event_logs import get_events, log_event
+from ..crud.managed_account_groups import count_accounts_for_owner
 from ..crud.organizations import get_user_organizations
 from ..crud.users import get_user_by_id, is_username_taken, soft_delete_user, update_user
 from ..helpers.auth import (
@@ -156,6 +157,7 @@ def get_user_detail(
     """Get detailed user info (including deleted users for audit purposes)."""
     user = get_user_or_404(session, user_id, include_deleted=True)
     user_data = AdminUserRead.model_validate(user)
+    user_data.managed_account_count = count_accounts_for_owner(session, user_id)
     memberships = get_user_organizations(session, user_id)
     user_data.organizations = [
         {
@@ -248,7 +250,7 @@ def delete_user_by_admin(
     admin: UserRead = Depends(get_current_admin),
     user_id: int,
 ):
-    """Soft delete a user (admin only). Anonymizes personal data."""
+    """Soft delete a user (admin only). Anonymizes personal data, and deletes the managed accounts they own."""
     if user_id == admin.id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -272,7 +274,7 @@ def delete_user_by_admin(
         session,
         action=EventType.ADMIN_USER_DELETE,
         user_id=user_id,
-        details={"deleted_email": user_email},
+        details={"deleted_email": user_email, "managed_accounts": count_accounts_for_owner(session, user_id)},
         request=request,
     )
 
