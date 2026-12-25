@@ -1,5 +1,5 @@
 # ⚠️ STARTERPACK CORE — DO NOT MODIFY. This file is managed by the starterpack.
-"""Nobody can start a second paid subscription, and a failed renewal leads to the billing portal. Stripe is never called."""
+"""Checkout is refused while a paid subscription runs, and a failed renewal can reach the billing portal. Stripe is never called."""
 
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch

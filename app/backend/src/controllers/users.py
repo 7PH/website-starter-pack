@@ -148,16 +148,12 @@ def register_user(*, request: Request, session: Session = Depends(get_session), 
 
     setup_new_user_stripe(session, user)
 
-    token = create_access_token(UserRead.model_validate(user), token_version=user.token_version)
+    token = issue_jwt_with_orgs(session, user)
 
     # Log the registration event
     log_event(session, action=EventType.USER_REGISTER, user_id=user.id, request=request)
 
-    return UserTokenUpdate(
-        access_token=token.access_token,
-        token_parsed=token.token_parsed,
-        user=user,
-    )
+    return token
 
 
 @router.post("/users/login", response_model=UserTokenUpdate, status_code=status.HTTP_200_OK)
@@ -329,7 +325,7 @@ def update_me(
     # Log profile update
     log_event(session, action=EventType.USER_PROFILE_UPDATE, user_id=user.id, request=request)
 
-    return UserRead.model_validate(user)
+    return build_user_read_with_orgs(session, user)
 
 
 @router.put(

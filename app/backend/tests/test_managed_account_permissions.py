@@ -14,11 +14,12 @@ from unittest.mock import MagicMock
 import pytest
 from fastapi import HTTPException
 
-from src.helpers.auth import get_current_nonmanaged_user, is_premium_effective
+from src.controllers import users
+from src.helpers.auth import decode_access_token, get_current_nonmanaged_user, is_premium_effective
 from src.helpers.hooks import PremiumResolution, _reset_hooks_for_tests, on
 from src.models.managed_account_group import ManagedAccountGroupBase
 from src.models.user import UserBase
-from src.schemas.user import UserRead
+from src.schemas.user import UserChangeInfo, UserCreate, UserRead
 
 
 def _user_read(auth_method: str = "password", **overrides) -> UserRead:
@@ -222,3 +223,53 @@ class TestIsPremiumEffective:
         session = MagicMock()
         assert is_premium_effective(session, managed) is False
         session.get.assert_not_called()
+
+
+class TestPremiumAfterSignUpAndProfileSave:
+    """Both answers replace the user the frontend holds, so they carry the app's premium decision."""
+
+    @pytest.fixture(autouse=True)
+    def _app_grants_premium(self, monkeypatch):
+        for name in ("ensure_rate_limit", "setup_new_user_stripe", "sync_existing_user_to_stripe", "log_event"):
+            monkeypatch.setattr(users, name, MagicMock())
+        monkeypatch.setattr("src.crud.organizations.get_user_organizations", lambda *_: [])
+        _reset_hooks_for_tests()
+
+        @on(PremiumResolution)
+        def _grant(_session, event: PremiumResolution) -> None:
+            event.is_premium = True
+
+        yield
+        _reset_hooks_for_tests()
+
+    def test_sign_up(self, monkeypatch):
+        monkeypatch.setattr(users, "is_email_taken", lambda *_: False)
+
+        def _create_user(_session, user):
+            # What the database fills in on insert.
+            user.id, user.auth_method = 1, "password"
+            user.is_admin = user.is_premium = user.has_personal_subscription = False
+
+        monkeypatch.setattr(users, "create_user", _create_user)
+        user_create = UserCreate(
+            email="new@example.com", password="long-enough-password", first_name="A", last_name="B"
+        )
+
+        result = users.register_user(request=MagicMock(), session=MagicMock(), user_create=user_create)
+
+        assert result.user.is_premium is True
+        assert decode_access_token(result.access_token)["data"]["is_premium"] is True
+
+    def test_profile_save(self, monkeypatch):
+        monkeypatch.setattr(users, "get_user_or_404", lambda *_: _user_db())
+        monkeypatch.setattr(users, "update_user", MagicMock())
+
+        result = users.update_me(
+            request=MagicMock(),
+            session=MagicMock(),
+            user_change_info=UserChangeInfo(first_name="New"),
+            current_user=_user_read(),
+        )
+
+        assert result.first_name == "New"
+        assert result.is_premium is True

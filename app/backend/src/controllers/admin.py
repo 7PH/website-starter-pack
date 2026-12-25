@@ -363,7 +363,7 @@ def stop_impersonation(
         request=request,
     )
 
-    admin_user_read = UserRead.model_validate(admin_user)
+    admin_user_read = build_user_read_with_orgs(session, admin_user)
     token = create_access_token(admin_user_read, token_version=admin_user.token_version)
 
     return ImpersonationResponse(
