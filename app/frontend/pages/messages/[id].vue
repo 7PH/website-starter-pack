@@ -21,6 +21,7 @@ const conversationId = computed(() => Number(route.params.id));
 const {
     data: conversation,
     pending,
+    error,
     refresh,
 } = await useAsyncData<ConversationDetail>(
     `conversation-${conversationId.value}`,
@@ -102,6 +103,13 @@ function getSenderName(message: MessageRead): string {
         <div v-if="pending" class="loading-state">
             <LoadingSkeleton class="h-96 w-full max-w-3xl" />
         </div>
+
+        <!-- Nuxt gives network failures a 500 -->
+        <ErrorBoundary
+            v-else-if="error && (error.statusCode ?? 500) >= 500"
+            :error="t('core.messages.loadFailed')"
+            @retry="refresh()"
+        />
 
         <div v-else-if="!conversation" class="error-state">
             <p>{{ t('core.messages.conversationNotFound') }}</p>
