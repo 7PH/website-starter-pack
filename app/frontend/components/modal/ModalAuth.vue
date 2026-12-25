@@ -58,9 +58,14 @@ watch(isOpen, (open) => {
     }
 });
 
+// A reset link must work while logged in too.
+const showAccount = computed(
+    () => auth.isLoggedIn && mode.value !== 'reset-password' && mode.value !== 'forgot-password',
+);
+
 // Computed title
 const title = computed(() => {
-    if (auth.isLoggedIn) {
+    if (showAccount.value) {
         return t('core.auth.account');
     }
     switch (mode.value) {
@@ -151,7 +156,7 @@ function switchMode(newMode: AuthModalMode) {
     <UModal v-model:open="isOpen" :title="title" class="sm:max-w-md">
         <template #body>
             <!-- Logged In View -->
-            <div v-if="auth.isLoggedIn" class="flex flex-col gap-5">
+            <div v-if="showAccount" class="flex flex-col gap-5">
                 <div class="text-center">
                     <div
                         class="w-16 h-16 rounded-full bg-primary-100 dark:bg-primary-900 flex items-center justify-center mx-auto mb-3"

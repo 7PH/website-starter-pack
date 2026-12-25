@@ -167,7 +167,8 @@ export function useAccountActions() {
             () => authApi.resetPassword(token, password),
             'core.auth.passwordResetSuccess',
             'core.errors.generic',
-            undefined,
+            // The reset ended this account's sessions: logs out if that includes the current one.
+            () => auth.refreshToken(),
             // 404: the account was deleted since.
             { 400: 'core.auth.invalidResetLinkDescription', 404: 'core.auth.invalidResetLinkDescription' },
             onError,
