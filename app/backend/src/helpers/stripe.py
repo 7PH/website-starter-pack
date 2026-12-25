@@ -48,7 +48,8 @@ _DEFAULT_ORG_SUB_STATUS: dict = {
 STRIPE_ENABLED = bool(os.environ.get("STRIPE_API_KEY"))
 STRIPE_API_KEY = os.environ.get("STRIPE_API_KEY", "")
 STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
-STRIPE_TIMEOUT_SECONDS = 10
+# (connect, read). Connecting is tried on each of Stripe's addresses in turn, so keep it short.
+STRIPE_TIMEOUT_SECONDS = (3, 10)
 
 
 def init_stripe():
