@@ -28,7 +28,12 @@ watch([includeClosed], () => {
     page.value = 1;
 });
 
-const { data: conversationsData, pending } = await useAsyncData<ConversationListResponse>(
+const {
+    data: conversationsData,
+    pending,
+    error,
+    refresh,
+} = await useAsyncData<ConversationListResponse>(
     'user-conversations',
     () =>
         conversationsApi.getConversations({
@@ -62,6 +67,7 @@ function truncateMessage(content: string | undefined, maxLength = 60): string {
         <div class="messages-page">
             <!-- Header with actions -->
             <MessagesPageActions
+                v-if="!error"
                 v-model:include-closed="includeClosed"
                 :total-count="conversationsData?.total ?? 0"
                 @new-conversation="showNewConversation = true"
@@ -74,6 +80,8 @@ function truncateMessage(content: string | undefined, maxLength = 60): string {
                     <LoadingSkeleton class="h-16" />
                     <LoadingSkeleton class="h-16" />
                 </div>
+
+                <ErrorBoundary v-else-if="error" :error="t('core.messages.loadFailed')" @retry="refresh()" />
 
                 <div v-else-if="!conversationsData?.items?.length" class="empty-state">
                     <UIcon name="i-lucide-message-square" class="empty-icon" />
@@ -126,7 +134,11 @@ function truncateMessage(content: string | undefined, maxLength = 60): string {
                         }}
                         {{ t('core.messages.of') }} {{ conversationsData?.total ?? 0 }}
                     </div>
-                    <UPagination v-model="page" :total="conversationsData?.total ?? 0" :items-per-page="itemsPerPage" />
+                    <UPagination
+                        v-model:page="page"
+                        :total="conversationsData?.total ?? 0"
+                        :items-per-page="itemsPerPage"
+                    />
                 </div>
             </UCard>
         </div>
