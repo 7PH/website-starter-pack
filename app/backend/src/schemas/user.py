@@ -219,6 +219,8 @@ class AccountDeletionConfirm(BaseModel):
 
     token: str
     password: str | None = None
+    # The number the user was shown. Refused when it's not the current one.
+    managed_account_count: int = 0
 
 
 class SignInWithCodeRequest(BaseModel):

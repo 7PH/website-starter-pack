@@ -18,6 +18,11 @@
           ],
           "default": null,
           "title": "Password"
+        },
+        "managed_account_count": {
+          "default": 0,
+          "title": "Managed Account Count",
+          "type": "integer"
         }
       },
       "required": [

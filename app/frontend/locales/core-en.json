@@ -239,6 +239,7 @@
                     "title": "Confirm account deletion",
                     "warning": "You are about to permanently delete the account associated with {email}. This cannot be undone.",
                     "managedAccounts": "This also deletes the account in your groups | This also deletes the {n} accounts in your groups",
+                    "managedAccountsChanged": "The number of accounts in your groups has changed. Check it and confirm again.",
                     "managedAccountsDescription": "The people using them can no longer sign in, and everything saved in these accounts is lost.",
                     "passwordLabel": "Enter your password to confirm",
                     "deleteButton": "Delete my account",

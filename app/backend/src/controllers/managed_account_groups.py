@@ -8,6 +8,7 @@ picking their name from the public picker at GET /c/:share_token.
 """
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..constants import MANAGED_ACCOUNT_GROUP_MAX_PER_USER, MANAGED_ACCOUNTS_MAX_PER_USER
@@ -34,6 +35,7 @@ from ..crud.managed_account_groups import (
 from ..crud.users import soft_delete_user
 from ..helpers.auth import create_access_token, get_user_or_404, is_premium_effective
 from ..helpers.db import get_session
+from ..helpers.exception import InvalidTokenException
 from ..helpers.hooks import ManagedAccountSeatGate, fire
 from ..helpers.policies import get_user_with_manage_groups_perm
 from ..models.managed_account_group import ManagedAccountGroupBase
@@ -131,6 +133,11 @@ def create_my_group(
     user: UserRead = Depends(get_user_with_manage_groups_perm),
     body: ManagedAccountGroupCreate,
 ):
+    # Waits for a deletion of this user in progress: its group would be left without an owner.
+    if not session.execute(
+        select(UserBase.id).where(UserBase.id == user.id, UserBase.deleted_at.is_(None)).with_for_update(read=True)
+    ).scalar():
+        raise InvalidTokenException("Session expired, please sign in again")
     if count_groups_for_owner(session, user.id) >= MANAGED_ACCOUNT_GROUP_MAX_PER_USER:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

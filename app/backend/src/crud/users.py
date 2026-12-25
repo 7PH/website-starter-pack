@@ -104,6 +104,8 @@ def soft_delete_user(session: Session, user: UserBase) -> None:
     The managed account groups the user owns are deleted for good, with their accounts:
     nobody else could manage them, and their public page would keep listing names.
     """
+    # Held until the commit, so a group being created meanwhile waits, then sees the owner is gone.
+    session.execute(select(UserBase.id).where(UserBase.id == user.id).with_for_update())
     # Before the Stripe call: if an app table blocks the cascade, nothing has been deleted yet.
     session.execute(delete(ManagedAccountGroupBase).where(ManagedAccountGroupBase.owner_id == user.id))
     # Otherwise the subscription keeps billing an account nobody can log into, and a new
