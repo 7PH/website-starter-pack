@@ -10,8 +10,8 @@
  *     track: (name, data) => window.plausible?.(name, { props: data }),
  * };
  *
- * @example Umami
- * scripts: [{ src: 'https://cloud.umami.is/script.js', defer: true, 'data-website-id': '<id>' }],
+ * @example Umami (links that sign in carry their code or token in the hash: never record it)
+ * scripts: [{ src: 'https://cloud.umami.is/script.js', defer: true, 'data-website-id': '<id>', 'data-exclude-hash': 'true' }],
  * origins: ['https://cloud.umami.is', 'https://api-gateway.umami.dev'],
  * track: (name, data) => window.umami?.track(name, data),
  *
