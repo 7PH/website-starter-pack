@@ -11,20 +11,20 @@ const { t } = useI18n();
 
 const status = ref<'loading' | 'closed' | 'no-token'>('loading');
 
-let token = '';
+// Read each time: opening a newer link in this tab only changes the hash, the page stays mounted.
+const getToken = () => window.location.hash.substring(1);
 
 async function openAuthModal(initialMode: 'reset-password' | 'forgot-password') {
-    const success = await modal.open<boolean>('auth', { initialMode, resetToken: token });
+    const success = await modal.open<boolean>('auth', { initialMode, resetToken: getToken() });
     if (success) {
         router.push('/');
-    } else if (token) {
+    } else if (getToken()) {
         status.value = 'closed';
     }
 }
 
 onMounted(() => {
-    token = window.location.hash.substring(1);
-    if (token) {
+    if (getToken()) {
         openAuthModal('reset-password');
     } else {
         status.value = 'no-token';
