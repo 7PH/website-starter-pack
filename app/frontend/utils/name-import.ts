@@ -27,3 +27,19 @@ export function detectLastNameFirst(lines: string[], delimiter: string): boolean
     const votes = pairs.filter(([a, b]) => isAllCaps(a) && !isAllCaps(b)).length;
     return pairs.length > 0 && votes > pairs.length / 2;
 }
+
+/** Two names are the same whatever their case or the spaces around, like the server compares them. */
+export const nameKey = (name: string) => name.trim().toLowerCase();
+
+/** Why each name of a list won't be added: already in the group, or earlier in the list. */
+export function duplicateNames(names: string[], existing: string[]): ('existing' | 'repeated' | null)[] {
+    const inGroup = new Set(existing.map(nameKey));
+    const seen = new Set<string>();
+    return names.map((name) => {
+        const key = nameKey(name);
+        if (inGroup.has(key)) return 'existing';
+        if (seen.has(key)) return 'repeated';
+        seen.add(key);
+        return null;
+    });
+}

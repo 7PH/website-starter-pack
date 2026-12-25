@@ -240,6 +240,7 @@ function switchMode(newMode: AuthModalMode) {
                             @click="switchMode('signup')"
                         />
                     </p>
+                    <ManagedAccountsCodeLink @click="close(false)" />
                 </form>
 
                 <!-- Signup Form -->

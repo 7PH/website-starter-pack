@@ -12,6 +12,7 @@ app/backend/migrations/2026-10-24-v5.4.0-cms.sql
 app/backend/migrations/2026-11-20-v6.5.0-cms-media-library.sql
 app/backend/migrations/2026-11-27-v6.10.0-org-email-not-unique.sql
 app/backend/migrations/2026-11-27-v6.10.0-user-token-version.sql
+app/backend/migrations/2026-12-26-vNEXT-drop-logged-code-hash.sql
 app/backend/ruff.toml
 app/backend/src/main.py
 app/backend/src/main_ext.py:template
@@ -215,6 +216,7 @@ app/frontend/composables/useScrollToBottom.ts
 app/frontend/composables/useAdminImpersonation.ts
 app/frontend/composables/useOAuth.ts
 app/frontend/composables/useAccessCode.ts
+app/frontend/composables/useCodeSignIn.ts
 app/frontend/composables/useManagedAccountGroup.ts
 app/frontend/composables/useShareLink.ts
 app/frontend/composables/usePickerLink.ts
@@ -243,6 +245,7 @@ app/frontend/utils/redirect.ts
 app/frontend/utils/countries.ts
 app/frontend/utils/organization-link.ts
 app/frontend/utils/name-import.ts
+app/frontend/utils/full-code.ts
 app/frontend/utils/markdown.ts
 app/frontend/utils/cms.ts
 app/frontend/components/ui/GradientButton.vue
@@ -281,6 +284,7 @@ app/frontend/pages/messages/[id].vue
 app/frontend/pages/managed-account-groups/index.vue
 app/frontend/pages/managed-account-groups/[id].vue
 app/frontend/pages/c/[token].vue
+app/frontend/pages/c/index.vue
 app/frontend/config/admin-nav.ts
 app/frontend/config/admin-nav-ext.ts:template
 app/frontend/config/account-tabs.ts
@@ -364,6 +368,11 @@ app/frontend/components/cms/CmsPublicPage.vue
 app/frontend/components/cms/CmsRichText.vue
 app/frontend/components/cms/CmsRichTextEditor.vue
 app/frontend/components/managed-accounts/BulkImportModal.vue
+app/frontend/components/managed-accounts/AccountName.vue
+app/frontend/components/managed-accounts/CodeForm.vue
+app/frontend/components/managed-accounts/CodeLink.vue
+app/frontend/components/managed-accounts/CodeModal.vue
+app/frontend/components/managed-accounts/SwitchWarning.vue
 app/frontend/pages/admin/backups/index.vue
 app/frontend/pages/admin/config/index.vue
 app/frontend/pages/admin/db-health/index.vue
@@ -407,6 +416,7 @@ app/frontend/tests/cms.test.ts
 app/frontend/tests/admin-nav.test.ts
 app/frontend/tests/useBreadcrumb.test.ts
 app/frontend/tests/name-import.test.ts
+app/frontend/tests/full-code.test.ts
 app/frontend/tests/headers.test.ts
 
 # Traefik
