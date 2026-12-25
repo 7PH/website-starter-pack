@@ -5,7 +5,6 @@ Authentication controller for email verification and password reset.
 Extends the core users controller with additional auth features.
 """
 
-import hashlib
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -20,7 +19,7 @@ from ..helpers.auth import (
     get_current_user,
     get_user_or_404,
     hash_password,
-    issue_jwt_for_user,
+    issue_jwt_with_orgs,
     password_matches,
     revoke_sessions,
     sync_existing_user_to_stripe,
@@ -449,15 +448,14 @@ def sign_in_with_code(
             key=fail_key,
             duration_minutes=AUTH_CODE_FAILURE_COOLDOWN_MINUTES,
         )
-        # Log a hash of the code, never the code itself.
-        code_hash = hashlib.sha256(body.code.encode("utf-8")).hexdigest()[:12]
+        # Never the code, not even hashed: it's short enough to be found back from its hash.
         log_event(
             session,
             action=EventType.USER_LOGIN_CODE_FAIL,
             request=request,
-            details={"managed_account_id": body.managed_account_id, "code_hash": code_hash},
+            details={"managed_account_id": body.managed_account_id},
         )
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid code")
 
     log_event(session, action=EventType.USER_LOGIN_CODE, user_id=user.id, request=request)
-    return issue_jwt_for_user(session, user)
+    return issue_jwt_with_orgs(session, user)

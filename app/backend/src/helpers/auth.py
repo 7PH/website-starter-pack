@@ -407,19 +407,3 @@ def decode_access_token(token: str) -> dict:
 def issue_jwt_with_orgs(session: Session, user: UserBase) -> UserTokenUpdate:
     """Mint an access token whose UserRead includes the user's org memberships."""
     return create_access_token(build_user_read_with_orgs(session, user), token_version=user.token_version)
-
-
-def issue_jwt_for_user(session: Session, user: UserBase) -> UserTokenUpdate:
-    """Build a UserRead from a DB row and mint an access token.
-
-    Used by the access-code endpoint; mirrors what login_user does for password
-    auth, minus the org membership lookup (access-code users typically aren't
-    org members; apps that need this can call create_access_token directly).
-
-    Resolves the user's *effective* premium status (managed accounts inherit
-    from their group's owner) before minting, so the JWT carries the value
-    the frontend should render and the value server-side checks should match.
-    """
-    user_read = UserRead.model_validate(user)
-    user_read.is_premium = is_premium_effective(session, user)
-    return create_access_token(user_read, token_version=user.token_version)

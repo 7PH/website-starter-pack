@@ -254,9 +254,66 @@ class TestBulkCreateCrud:
         assert skipped == 2
 
 
+class TestReissueAndDelete:
+    def test_new_code_signs_the_account_out_in_the_same_commit(self):
+        session = MagicMock()
+        account = _account()
+        account.token_version = 3
+        session.get_one.return_value = account
+        versions_at_commit = []
+        session.commit.side_effect = lambda: versions_at_commit.append(account.token_version)
+
+        crud.reissue_managed_account_code(session, account.id)
+
+        assert versions_at_commit == [4]
+
+    def test_delete_removes_the_row_itself(self):
+        session = MagicMock()
+        crud.delete_managed_account(session, 100)
+        statement = session.execute.call_args.args[0]
+        assert str(statement) == "DELETE FROM users WHERE users.id = :id_1"
+        assert statement.compile().params == {"id_1": 100}
+
+
 class TestBulkCreateController:
+    @pytest.mark.parametrize(
+        ("existing", "pasted", "created"),
+        [
+            (13, [f"S{i}" for i in range(15)], 2),  # 13 of these 15 are already there, 15 allowed
+            (15, [f"S{i}" for i in range(15)], 0),  # full, and nothing new
+            (14, ["New", "new", " NEW "], 1),  # one name written three times takes one place
+        ],
+    )
+    def test_quota_counts_only_new_names(self, reset_policy, existing, pasted, created):
+        gate_counts = []
+
+        @on(ManagedAccountSeatGate)
+        def _gate(_session, event):
+            gate_counts.append(event.count_to_create)
+            event.allow = existing + event.count_to_create <= 15
+
+        session = MagicMock()
+        session.execute.return_value.scalars.return_value = [f"s{i}" for i in range(existing)]
+        controller = "src.controllers.managed_account_groups"
+        with (
+            patch(f"{controller}.get_group", return_value=_group(owner_id=1)),
+            patch(f"{controller}.count_accounts_for_owner", return_value=existing),
+            patch(f"{controller}.MANAGED_ACCOUNTS_MAX_PER_USER", 15),
+            patch.object(crud, "create_managed_account", return_value=(_account(), "C")),
+        ):
+            result = bulk_create_accounts(
+                session=session,
+                user=_owner(),
+                group_id=10,
+                body=ManagedAccountBulkCreate(accounts=[ManagedAccountCreate(display_name=n) for n in pasted]),
+            )
+
+        assert len(result.accounts) == created
+        assert result.skipped == len(pasted) - created
+        assert gate_counts == ([created] if created else [])
+
     def test_quota_exceeded_returns_400(self):
-        """current + len(body) > MAX → 400 before any rows are touched."""
+        """current + new names > MAX → 400 before any rows are touched."""
         session = MagicMock()
         owner = _owner()
         owner_group = _group(owner_id=1)
@@ -454,7 +511,7 @@ class TestSeatGate:
                 body=ManagedAccountCreate(display_name="Alice"),
             )
 
-        # Bulk of 25 → count_to_create = 25 (worst case, pre-dedup).
+        # Bulk of 25 different names → count_to_create = 25.
         with self._patches()[0], self._patches()[1], self._patches()[3]:
             bulk_create_accounts(
                 session=session,

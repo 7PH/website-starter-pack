@@ -20,6 +20,7 @@ from ..crud.managed_account_groups import (
     create_group,
     create_managed_account,
     delete_group,
+    delete_managed_account,
     get_active_code_for_account,
     get_active_codes_for_accounts,
     get_group,
@@ -27,13 +28,13 @@ from ..crud.managed_account_groups import (
     get_managed_account,
     list_accounts_in_group,
     list_groups_for_owner,
+    new_account_names,
     reissue_managed_account_code,
     rotate_share_token,
     update_group,
     update_managed_account,
 )
-from ..crud.users import soft_delete_user
-from ..helpers.auth import create_access_token, get_user_or_404, is_premium_effective
+from ..helpers.auth import build_user_read_with_orgs, create_access_token, get_user_or_404
 from ..helpers.db import get_session
 from ..helpers.exception import InvalidTokenException
 from ..helpers.hooks import ManagedAccountSeatGate, fire
@@ -257,14 +258,16 @@ def bulk_create_accounts(
     """Bulk-create managed accounts. Duplicates (in-batch and against existing)
     are silently skipped; the response counts them under `skipped`.
 
-    Hard quota check happens on the *unique* incoming names — we don't reject
-    a 200-item batch that's mostly dups against existing rows.
+    Both quota checks count only the names to create, so a full list pasted
+    again goes through.
     """
     _require_owned_group(session, group_id, user.id)
+    names = new_account_names(session, group_id, [a.display_name for a in body.accounts])
+    if not names:
+        return ManagedAccountBulkCreated(accounts=[], skipped=len(body.accounts))
 
     current_count = count_accounts_for_owner(session, user.id)
-    # Cheap upper bound: even if zero dedup, this is the worst case.
-    if current_count + len(body.accounts) > MANAGED_ACCOUNTS_MAX_PER_USER:
+    if current_count + len(names) > MANAGED_ACCOUNTS_MAX_PER_USER:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(
@@ -273,14 +276,13 @@ def bulk_create_accounts(
             ),
         )
 
-    # App-side per-tier quota gate. Worst-case count (pre-dedup) so handlers
-    # see the same upper bound the env-cap check uses.
+    # App-side per-tier quota gate.
     gate = fire(
         session,
         ManagedAccountSeatGate(
             user=user,
             group_id=group_id,
-            count_to_create=len(body.accounts),
+            count_to_create=len(names),
         ),
     )
     if not gate.allow:
@@ -289,14 +291,10 @@ def bulk_create_accounts(
             detail=gate.reason or "Seat quota exceeded",
         )
 
-    created, skipped = bulk_create_managed_accounts(
-        session,
-        group_id=group_id,
-        display_names=[a.display_name for a in body.accounts],
-    )
+    created, _ = bulk_create_managed_accounts(session, group_id=group_id, display_names=names)
     return ManagedAccountBulkCreated(
         accounts=[_read_account(u, c) for u, c in created],
-        skipped=skipped,
+        skipped=len(body.accounts) - len(created),
     )
 
 
@@ -332,7 +330,7 @@ def delete_account(
     account_id: int,
 ):
     account = _require_owned_account(session, account_id, user.id)
-    soft_delete_user(session, account)
+    delete_managed_account(session, account.id)
 
 
 @router.post("/me/managed-accounts/{account_id}/reissue-code", response_model=ManagedAccountRead)
@@ -357,14 +355,10 @@ def open_as_account(
     """Mint a JWT for one of my managed accounts. Owner JWT is the authorization;
     no code is required (the owner already controls the account)."""
     account = _require_owned_account(session, account_id, user.id)
-    target = UserRead.model_validate(account)
-    # Inherit premium from the owner (i.e. self) so the swapped session sees
-    # the same entitlement the manager paid for.
-    target.is_premium = is_premium_effective(session, account)
     return create_access_token(
         user,
         token_version=account.token_version,
-        open_as_managed_account=target,
+        open_as_managed_account=build_user_read_with_orgs(session, account),
         actor_token_version=get_user_or_404(session, user.id).token_version,
     )
 
