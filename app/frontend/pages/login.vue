@@ -90,8 +90,9 @@ async function handleSignup() {
 
 async function handleForgotPassword() {
     if (!validateForgotPassword()) return;
-    await withLoading(() => accountActions.requestPasswordReset(forgotPasswordForm.email));
-    mode.value = 'login';
+    if (await withLoading(() => accountActions.requestPasswordReset(forgotPasswordForm.email, showFormError))) {
+        mode.value = 'login';
+    }
 }
 
 function switchMode(newMode: AuthMode) {
@@ -290,6 +291,8 @@ function switchMode(newMode: AuthMode) {
                 :title="t('core.auth.forgotPassword')"
                 :description="t('core.auth.forgotPasswordMessage')"
             />
+
+            <UAlert v-if="errors.general" color="error" role="alert" :title="errors.general" />
 
             <UFormField :label="t('core.auth.email')" :error="errors.email">
                 <UInput

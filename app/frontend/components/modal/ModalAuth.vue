@@ -116,20 +116,28 @@ async function handleSignup() {
 
 async function handleForgotPassword() {
     if (!validateForgotPassword()) return;
-    await withLoading(() => accountActions.requestPasswordReset(forgotPasswordForm.email));
-    mode.value = 'login';
+    if (await withLoading(() => accountActions.requestPasswordReset(forgotPasswordForm.email, showFormError))) {
+        mode.value = 'login';
+    }
 }
+
+const resetLinkInvalid = ref(false);
 
 async function handleResetPassword() {
     if (!validateResetPassword()) return;
     const token = options.value.resetToken;
     if (!token) {
+        resetLinkInvalid.value = true;
         errors.value.general = t('core.auth.invalidResetLink');
         return;
     }
-    if (await withLoading(() => accountActions.resetPassword(token, resetPasswordForm.password))) {
-        close(true);
-    }
+    const success = await withLoading(() =>
+        accountActions.resetPassword(token, resetPasswordForm.password, (message, status) => {
+            resetLinkInvalid.value = status === 400 || status === 404;
+            showFormError(message, status);
+        }),
+    );
+    if (success) close(true);
 }
 
 function switchMode(newMode: AuthModalMode) {
@@ -361,6 +369,8 @@ function switchMode(newMode: AuthModalMode) {
                         :description="t('core.auth.forgotPasswordMessage')"
                     />
 
+                    <UAlert v-if="errors.general" color="error" role="alert" :title="errors.general" />
+
                     <UFormField :label="t('core.auth.email')" :error="errors.email">
                         <UInput
                             v-model="forgotPasswordForm.email"
@@ -393,7 +403,24 @@ function switchMode(newMode: AuthModalMode) {
                     class="flex flex-col gap-5"
                     @submit.prevent="handleResetPassword"
                 >
-                    <UAlert v-if="errors.general" color="error" role="alert" :title="errors.general" />
+                    <UAlert
+                        v-if="errors.general"
+                        color="error"
+                        role="alert"
+                        :title="errors.general"
+                        :actions="
+                            resetLinkInvalid
+                                ? [
+                                      {
+                                          label: t('core.auth.requestNewLink'),
+                                          color: 'neutral',
+                                          variant: 'solid',
+                                          onClick: () => switchMode('forgot-password'),
+                                      },
+                                  ]
+                                : undefined
+                        "
+                    />
 
                     <UFormField :label="t('core.auth.password')" :error="errors.password">
                         <UiPasswordInput
