@@ -16,8 +16,8 @@ import pytest
 from fastapi import HTTPException
 
 from src.controllers.auth import sign_in_with_code
-from src.crud.access_codes import normalize_code
-from src.helpers.hooks import AccessCodeResolution, _reset_hooks_for_tests, on
+from src.crud.access_codes import generate_code, normalize_code, resolve_code
+from src.helpers.hooks import AccessCodeResolution, UserReadAssembled, _reset_hooks_for_tests, on
 from src.models.user import UserBase
 from src.schemas.user import SignInWithCodeRequest
 
@@ -112,6 +112,22 @@ class TestSignInWithCode:
         assert result.user.email is None
         assert result.user.managed_account_group_id == 7
 
+    def test_sign_in_carries_the_fields_an_app_adds(self, reset_hooks):
+        _resolve_with(lambda account_id, _code, _req: _stub_user(account_id))
+
+        @on(UserReadAssembled)
+        def _add_tier(_session, event):
+            event.extra["tier"] = "gold"
+
+        with (
+            patch("src.controllers.auth.log_event"),
+            patch("src.controllers.auth.ensure_rate_limit"),
+            patch("src.helpers.auth.is_premium_effective", return_value=False),
+        ):
+            result = sign_in_with_code(request=_stub_request(), session=MagicMock(), body=_body())
+
+        assert result.user.extra == {"tier": "gold"}
+
     def test_invalid_code_returns_401(self, reset_hooks):
         """Validator returning None surfaces as 401."""
         _resolve_with(lambda _id, _code, _req: None)
@@ -128,12 +144,9 @@ class TestSignInWithCode:
             )
 
         assert exc.value.status_code == 401
-        # Failure log includes the account_id and a hashed-prefix of the code.
+        # The log names the account and holds nothing about the code, not even a hash.
         mock_log.assert_called_once()
-        details = mock_log.call_args.kwargs.get("details", {})
-        assert details.get("managed_account_id") == 42
-        assert "code_hash" in details
-        assert "NOPE" not in str(details)
+        assert mock_log.call_args.kwargs["details"] == {"managed_account_id": 42}
 
     def test_id_mismatch_returns_401(self, reset_hooks):
         """A correct code paired with the wrong account_id is still rejected."""
@@ -173,3 +186,16 @@ class TestSignInWithCode:
 )
 def test_normalize_code_accepts_how_students_type(typed, expected):
     assert normalize_code(typed) == expected
+
+
+def test_new_codes_are_7_characters_and_read_back_unchanged():
+    code = generate_code()
+    assert len(code) == 7
+    assert normalize_code(code) == code
+
+
+def test_codes_issued_with_5_characters_still_resolve():
+    session = MagicMock()
+    resolve_code(session, 42, "k7m4p")
+    params = session.execute.call_args.args[0].compile().params
+    assert params["code_1"] == "K7M4P"

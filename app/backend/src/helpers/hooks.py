@@ -159,9 +159,8 @@ class ManagedAccountSeatGate(HookEvent):
     Set ``reason`` to surface a human-readable message in the 402 response
     body. Leave ``None`` for a generic "Seat quota exceeded" string.
 
-    ``count_to_create`` is the worst-case number of new accounts the request
-    would create (1 for the single-create endpoint, ``len(payload)`` for
-    bulk — handlers see the upper bound, mirroring the env-cap check).
+    ``count_to_create`` is the number of accounts the request would create: 1
+    for the single-create endpoint, the names left after deduplication for bulk.
     """
 
     user: UserRead

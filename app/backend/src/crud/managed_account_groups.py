@@ -9,9 +9,10 @@ non-null managed_account_group_id; functions here keep that invariant.
 import secrets
 from datetime import UTC, datetime
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
+from ..helpers.auth import revoke_sessions
 from ..models.access_code import AccessCodeBase
 from ..models.managed_account_group import ManagedAccountGroupBase
 from ..models.user import UserBase
@@ -189,24 +190,9 @@ def create_managed_account(
     return user, code.code
 
 
-def bulk_create_managed_accounts(
-    session: Session,
-    *,
-    group_id: int,
-    display_names: list[str],
-) -> tuple[list[tuple[UserBase, str]], int]:
-    """Create many managed accounts in one go, deduping case-insensitively.
-
-    Returns ``(created, skipped_count)`` where each entry of ``created`` is the
-    user row paired with its freshly-minted access code. Duplicates are silently
-    skipped:
-      - within the input batch itself (e.g. two rows with the same name), and
-      - against display_names that already exist in the group.
-
-    Whitespace-only or empty names are dropped. The caller is responsible for
-    enforcing the per-group quota.
-    """
-    existing = {
+def new_account_names(session: Session, group_id: int, display_names: list[str]) -> list[str]:
+    """The names a bulk create will add: trimmed, without blanks, repeats and names already in the group (any case)."""
+    seen = {
         (n or "").strip().lower()
         for n in session.execute(
             select(UserBase.display_name).where(
@@ -214,27 +200,31 @@ def bulk_create_managed_accounts(
                 UserBase.deleted_at.is_(None),
             )
         ).scalars()
-        if n
-    }
-
-    created: list[tuple[UserBase, str]] = []
-    seen: set[str] = set()
-    skipped = 0
-
+    } | {""}
+    names: list[str] = []
     for name in display_names:
-        cleaned = (name or "").strip()
-        if not cleaned:
-            skipped += 1
-            continue
-        key = cleaned.lower()
-        if key in seen or key in existing:
-            skipped += 1
-            continue
-        seen.add(key)
-        user, code = create_managed_account(session, group_id=group_id, display_name=cleaned)
-        created.append((user, code))
+        cleaned = name.strip()
+        if cleaned.lower() not in seen:
+            seen.add(cleaned.lower())
+            names.append(cleaned)
+    return names
 
-    return created, skipped
+
+def bulk_create_managed_accounts(
+    session: Session,
+    *,
+    group_id: int,
+    display_names: list[str],
+) -> tuple[list[tuple[UserBase, str]], int]:
+    """Create the managed accounts of ``new_account_names``, skipping the others.
+
+    Returns ``(created, skipped_count)`` where each entry of ``created`` is the
+    user row paired with its freshly-minted access code. The caller is
+    responsible for enforcing the quota.
+    """
+    names = new_account_names(session, group_id, display_names)
+    created = [create_managed_account(session, group_id=group_id, display_name=name) for name in names]
+    return created, len(display_names) - len(created)
 
 
 def update_managed_account(
@@ -253,8 +243,14 @@ def update_managed_account(
     return user
 
 
+def delete_managed_account(session: Session, user_id: int) -> None:
+    """Hard-delete the account, like deleting its group does: the FK cascades remove what's linked to it."""
+    session.execute(delete(UserBase).where(UserBase.id == user_id))
+    session.commit()
+
+
 def reissue_managed_account_code(session: Session, user_id: int) -> str:
-    """Revoke any active codes on this managed account and mint a new one.
+    """Revoke any active codes on this managed account, sign it out everywhere and mint a new one.
 
     Single transaction so a failed insert leaves the prior codes intact.
     `issue_code` does the final commit.
@@ -268,6 +264,7 @@ def reissue_managed_account_code(session: Session, user_id: int) -> str:
         )
         .values(revoked_at=now)
     )
+    revoke_sessions(session.get_one(UserBase, user_id))
     new_code = issue_code(session, user_id)
     return new_code.code
 

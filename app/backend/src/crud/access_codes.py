@@ -17,14 +17,14 @@ from ..models.access_code import AccessCodeBase
 from ..models.user import UserBase
 
 # Crockford base32, no I/L/O/U — each char = 5 bits.
-# Default length 5 = 25 bits of entropy. That's small in absolute terms, but
-# /auth/code lookups are scoped to a specific managed_account_id and each
-# (ip, account_id) bucket is rate-limited to 5 failures per 15 min, so the
-# effective brute-force ceiling is far below this entropy.
 _CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 
+# 35 bits. /auth/code limits failures per IP, so someone with many IPs is only stopped by the length:
+# the 5 characters (25 bits) of codes issued before v6.22 could be tried in days.
+CODE_LENGTH = 7
 
-def generate_code(length: int = 5) -> str:
+
+def generate_code(length: int = CODE_LENGTH) -> str:
     return "".join(secrets.choice(_CROCKFORD) for _ in range(length))
 
 
@@ -33,7 +33,7 @@ def issue_code(
     user_id: int,
     *,
     expires_in: timedelta | None = None,
-    length: int = 5,
+    length: int = CODE_LENGTH,
 ) -> AccessCodeBase:
     """Mint a new code for the user and persist it."""
     code = AccessCodeBase(
