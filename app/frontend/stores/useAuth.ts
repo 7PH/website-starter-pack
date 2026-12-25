@@ -32,10 +32,10 @@ export const useAuth = defineStore('auth', {
          * True when the current token came from owner-initiated "open as" on a
          * managed account. The original owner token is stashed in localStorage
          * under STORAGE_OPEN_AS_PREVIOUS_KEY for `stopOpenAs()` to restore.
+         * Reads the token, not the stash: the account may since have signed in by itself.
          */
         isOpenAsManagedAccount(): boolean {
-            if (import.meta.server) return false;
-            return !!localStorage.getItem(STORAGE_OPEN_AS_PREVIOUS_KEY);
+            return this.token?.token_parsed?.parent_user_id != null;
         },
     },
     actions: {
@@ -79,10 +79,7 @@ export const useAuth = defineStore('auth', {
                 // Unreadable storage: log out below.
             }
             // An "open as" session ending leaves the owner's own one, stashed and still valid
-            const refused = this.token?.access_token;
-            this.stopOpenAs();
-            if (this.token?.access_token !== refused) return;
-            this.logout();
+            if (!this.restoreOwner()) this.logout();
         },
 
         /**
@@ -95,6 +92,8 @@ export const useAuth = defineStore('auth', {
                 return;
             }
             localStorage.setItem(STORAGE_TOKEN_KEY, JSON.stringify(token));
+            // Any other sign-in ends "open as": whoever it is must not get back to the owner's account
+            if (!this.isOpenAsManagedAccount) localStorage.removeItem(STORAGE_OPEN_AS_PREVIOUS_KEY);
         },
 
         /**
@@ -127,19 +126,26 @@ export const useAuth = defineStore('auth', {
         },
 
         /**
-         * Restore the owner token stashed by `startOpenAs`. No-op if nothing
-         * is stashed.
+         * Leave "open as" for the owner's session. Without a stash, another tab
+         * already left it: follow that tab.
          */
         stopOpenAs(): void {
-            if (import.meta.server) return;
+            if (import.meta.server || !this.isOpenAsManagedAccount) return;
+            if (!this.restoreOwner()) this.dropRefusedToken();
+        },
+
+        /**
+         * Restore the owner token stashed by `startOpenAs`, if there is one and
+         * the current session is still the one it was stashed for.
+         */
+        restoreOwner(): boolean {
             const stashed = localStorage.getItem(STORAGE_OPEN_AS_PREVIOUS_KEY);
-            if (!stashed) return;
+            if (!stashed || !this.isOpenAsManagedAccount) return false;
             try {
-                const previous = JSON.parse(stashed) as UserTokenUpdate;
-                localStorage.removeItem(STORAGE_OPEN_AS_PREVIOUS_KEY);
-                this.saveUserToken(previous);
+                this.saveUserToken(JSON.parse(stashed) as UserTokenUpdate);
+                return true;
             } catch {
-                localStorage.removeItem(STORAGE_OPEN_AS_PREVIOUS_KEY);
+                return false;
             }
         },
 
@@ -152,20 +158,23 @@ export const useAuth = defineStore('auth', {
                 return;
             }
 
+            const sent = this.token.access_token;
+            // Someone may sign in or out while the answer is on its way: it's not theirs
+            const isStale = () => this.token?.access_token !== sent;
             try {
                 const apiBase = useRuntimeConfig().public.apiBase;
                 const freshToken = await $fetch<UserTokenUpdate>(`${apiBase}/users/me/token`, {
                     method: 'PUT',
                     headers: {
-                        Authorization: `Bearer ${this.token.access_token}`,
+                        Authorization: `Bearer ${sent}`,
                     },
                 });
-                this.saveUserToken(freshToken);
+                if (!isStale()) this.saveUserToken(freshToken);
             } catch (error) {
                 // Only a 401 means the token is dead. Network errors and 5xx must not log out:
                 // logout() wipes localStorage, so one blip would force a real re-login.
                 const status = (error as { response?: { status?: number } })?.response?.status;
-                if (status === 401) {
+                if (status === 401 && !isStale()) {
                     this.dropRefusedToken();
                 }
             }

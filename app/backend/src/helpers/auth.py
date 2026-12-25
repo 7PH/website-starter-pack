@@ -365,6 +365,7 @@ def create_access_token(
         created_at=now,
         expires_at=exp,
         real_admin_id=user.id if impersonating_as else None,
+        parent_user_id=user.id if open_as_managed_account else None,
     )
 
     return UserTokenUpdate(token_parsed=token_parsed, access_token=encoded_jwt, user=effective_user)

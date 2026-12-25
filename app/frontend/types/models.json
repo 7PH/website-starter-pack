@@ -4927,6 +4927,18 @@
           ],
           "default": null,
           "title": "Real Admin Id"
+        },
+        "parent_user_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent User Id"
         }
       },
       "required": [

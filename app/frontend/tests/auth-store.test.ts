@@ -1,26 +1,28 @@
 // ⚠️ STARTERPACK CORE — DO NOT MODIFY. This file is managed by the starterpack.
 
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { STORAGE_OPEN_AS_PREVIOUS_KEY, STORAGE_TOKEN_KEY, useAuth } from '~/stores/useAuth';
 
-const token = (accessToken: string) => ({ access_token: accessToken }) as UserTokenUpdate;
+const token = (accessToken: string, parentUserId: number | null = null) =>
+    ({ access_token: accessToken, token_parsed: { parent_user_id: parentUserId } }) as UserTokenUpdate;
+const stash = () => localStorage.getItem(STORAGE_OPEN_AS_PREVIOUS_KEY);
+
+beforeEach(() => {
+    localStorage.clear();
+    setActivePinia(createPinia());
+});
 
 describe('dropRefusedToken', () => {
-    beforeEach(() => {
-        localStorage.clear();
-        setActivePinia(createPinia());
-    });
-
     it('goes back to the owner when an "open as" session is refused', () => {
         const auth = useAuth();
         auth.saveUserToken(token('owner'));
-        auth.startOpenAs(token('managed'));
+        auth.startOpenAs(token('managed', 1));
 
         auth.dropRefusedToken();
 
         expect(auth.token?.access_token).toBe('owner');
-        expect(localStorage.getItem(STORAGE_OPEN_AS_PREVIOUS_KEY)).toBeNull();
+        expect(stash()).toBeNull();
     });
 
     it('logs out when there is nothing to go back to', () => {
@@ -31,5 +33,74 @@ describe('dropRefusedToken', () => {
 
         expect(auth.token).toBeNull();
         expect(localStorage.getItem(STORAGE_TOKEN_KEY)).toBeNull();
+    });
+});
+
+describe('"open as" session', () => {
+    function openAs() {
+        const auth = useAuth();
+        auth.saveUserToken(token('owner'));
+        auth.startOpenAs(token('managed', 1));
+        return auth;
+    }
+
+    it('goes back to the owner, also after a token refresh', () => {
+        const auth = openAs();
+        auth.saveUserToken(token('managed-refreshed', 1));
+        expect(auth.isOpenAsManagedAccount).toBe(true);
+
+        auth.stopOpenAs();
+
+        expect(auth.token?.access_token).toBe('owner');
+        expect(auth.isOpenAsManagedAccount).toBe(false);
+        expect(stash()).toBeNull();
+    });
+
+    it('forgets the owner once someone signs in', () => {
+        const auth = openAs();
+        auth.saveUserToken(token('visitor'));
+        expect(stash()).toBeNull();
+        expect(auth.isOpenAsManagedAccount).toBe(false);
+
+        auth.stopOpenAs();
+        expect(auth.token?.access_token).toBe('visitor');
+    });
+
+    it('never restores a stash left by an earlier session', () => {
+        const auth = openAs();
+        auth.token = token('visitor');
+        localStorage.setItem(STORAGE_TOKEN_KEY, JSON.stringify(auth.token));
+
+        auth.dropRefusedToken();
+
+        expect(auth.token).toBeNull();
+        expect(stash()).toBeNull();
+    });
+
+    it('follows a sign-in made in another tab', () => {
+        const auth = openAs();
+        localStorage.setItem(STORAGE_TOKEN_KEY, JSON.stringify(token('visitor')));
+        localStorage.removeItem(STORAGE_OPEN_AS_PREVIOUS_KEY);
+
+        auth.stopOpenAs();
+
+        expect(auth.token?.access_token).toBe('visitor');
+    });
+});
+
+describe('refreshToken', () => {
+    it('ignores an answer that arrives after someone else signed in', async () => {
+        const auth = useAuth();
+        auth.saveUserToken(token('owner'));
+        let answer = (_: UserTokenUpdate) => {};
+        vi.stubGlobal('$fetch', () => new Promise((resolve) => (answer = resolve)));
+
+        const refresh = auth.refreshToken();
+        auth.saveUserToken(token('visitor'));
+        answer(token('owner-refreshed'));
+        await refresh;
+        vi.unstubAllGlobals();
+
+        expect(auth.token?.access_token).toBe('visitor');
     });
 });
