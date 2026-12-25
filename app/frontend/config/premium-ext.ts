@@ -6,7 +6,7 @@
  * selling a Stripe subscription, so nobody pays twice:
  * - useUserExternalPremium: the header shows `label` in place of "Upgrade" (when the user isn't premium yet), and the
  *   account billing tab shows the notice and hides "Subscribe personally". Someone your backend makes premium
- *   (`PremiumResolution` hook, eg a trial) gets the notice too.
+ *   (`PremiumResolution` hook, eg a trial) gets the notice too: set `to` to your plans, nothing else sells them one there.
  * - useOrganizationExternalPremium: the organization's billing tab shows the notice in place of the Stripe buttons,
  *   and the admin billing tab shows it above the balance.
  *
