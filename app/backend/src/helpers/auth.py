@@ -223,19 +223,24 @@ def is_premium_effective(session: Session, user: UserBase) -> bool:
     For managed accounts (``auth_method='access_code'``), inherits from the
     group's owner — kids don't subscribe themselves, but they get whatever
     their manager paid for. For everyone else, uses the user's own flag.
+    Fires ``PremiumResolution``, so apps can answer otherwise.
 
     Apps shipping a server-side ``require_premium`` dependency should call
     this against a fresh DB row, not the JWT claim, so the entitlement check
     survives mid-session changes (e.g. owner cancels Stripe).
     """
+    from .hooks import PremiumResolution, fire
+
     # Hot path: non-managed users use their own flag, no DB lookup.
-    if user.auth_method != "access_code" or user.managed_account_group_id is None:
-        return bool(user.is_premium)
-    group = session.get(ManagedAccountGroupBase, user.managed_account_group_id)
-    if group is None:
-        return False
-    owner = session.get(UserBase, group.owner_id)
-    return bool(owner and owner.is_premium and owner.deleted_at is None)
+    payer, owner = user, None
+    if user.auth_method == "access_code" and user.managed_account_group_id is not None:
+        group = session.get(ManagedAccountGroupBase, user.managed_account_group_id)
+        owner = session.get(UserBase, group.owner_id) if group else None
+        if owner and owner.deleted_at is not None:
+            owner = None
+        payer = owner
+    is_premium = bool(payer and payer.is_premium)
+    return fire(session, PremiumResolution(user=user, is_premium=is_premium, owner=owner)).is_premium
 
 
 def build_user_read_with_orgs(session: Session, user: UserBase) -> UserRead:

@@ -296,30 +296,29 @@ def delete_customer(stripe_customer_id: str) -> None:
         raise HTTPException(status_code=500, detail="Failed to sync with payment provider") from e
 
 
-def has_active_subscription(stripe_customer_id: str) -> bool:
-    """
-    Check if a customer has any active subscription.
+def has_live_subscription(stripe_customer_id: str, *, paid_only: bool = False) -> bool:
+    """Whether the customer has a subscription that still runs, a failed renewal included.
+
+    Always asks Stripe, and raises when it can't answer: "no" would let someone pay twice.
 
     Args:
         stripe_customer_id: Stripe customer ID
-
-    Returns:
-        True if customer has at least one active subscription
+        paid_only: ignore free ($0) subscriptions
     """
     if not STRIPE_ENABLED or not stripe_customer_id:
         return False
 
     try:
-        subscriptions = stripe.Subscription.list(
-            customer=stripe_customer_id,
-            status="active",
-            limit=1,
-        )
-        return len(subscriptions.data) > 0
-
+        # Without a status, Stripe lists all but the canceled ones.
+        subscriptions = stripe.Subscription.list(customer=stripe_customer_id, limit=100)
     except stripe.error.StripeError as e:
         logger.error(f"Stripe subscription check error: {e}")
-        return False
+        raise HTTPException(status_code=500, detail="Failed to check the subscription") from e
+    return any(
+        sub["status"] in ("active", "trialing", "past_due", "unpaid")
+        and not (paid_only and all(item["price"]["unit_amount"] == 0 for item in sub["items"]["data"]))
+        for sub in subscriptions.data
+    )
 
 
 def create_billing_portal_session(

@@ -191,6 +191,24 @@ class AccessCodeResolution(HookEvent):
 
 
 @dataclass
+class PremiumResolution(HookEvent):
+    """Fired by ``is_premium_effective``: on every token mint, and wherever an
+    app checks premium.
+
+    ``is_premium`` holds the starterpack's answer. Handlers may replace it, for
+    premium the starterpack knows nothing about (a trial, a plan that doesn't
+    cover managed accounts...).
+
+    ``owner`` is the owner of a managed account's group, None for any other
+    account. Handlers run often: keep them cheap.
+    """
+
+    user: UserBase
+    is_premium: bool
+    owner: UserBase | None = None
+
+
+@dataclass
 class UserReadAssembled(HookEvent):
     """Fired after the starterpack assembles a ``UserRead``.
 

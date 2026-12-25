@@ -7,6 +7,7 @@ const { t, locale } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const { showSuccess, showWarning } = useToastHelpers();
+const auth = useAuth();
 const stripe = useStripe();
 const config = useRuntimeConfig();
 const { isPremium, loading, refresh, cancelAtPeriodEnd, expiresAt, currentPeriodEnd, plan } = stripe;
@@ -30,12 +31,22 @@ const adminOrgNames = computed(() =>
 );
 // Premium arranged outside Stripe: say so, and don't offer a subscription that would be paid twice.
 const externalPremium = useUserExternalPremium();
-const pendingExternal = computed(() => (isPremium.value ? null : externalPremium.value));
+// Premium without a source of ours comes from the app itself (PremiumResolution hook): it can say where from.
+const shownExternal = computed(() => (isPremium.value && premiumSource.value ? null : externalPremium.value));
 
 const formatDay = (date: Date | null) =>
     date?.toLocaleDateString(locale.value, { day: 'numeric', month: 'long', year: 'numeric' }) ?? '';
 const formattedExpiresAt = computed(() => formatDay(expiresAt.value));
 const formattedNextCharge = computed(() => formatDay(currentPeriodEnd.value));
+
+// What an app adds to the account (`extra`) comes from Stripe's webhook, which can land after the customer.
+async function waitForWebhook() {
+    const before = JSON.stringify(auth.user?.extra);
+    for (let tries = 0; tries < 5 && JSON.stringify(auth.user?.extra) === before; tries++) {
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        await auth.refreshToken();
+    }
+}
 
 // Stripe Checkout returns here with ?subscription=success|canceled. refresh() re-syncs premium from Stripe
 // (and the token), so the nav updates without waiting for the webhook or a reload.
@@ -43,6 +54,7 @@ onMounted(() => {
     const outcome = route.query.subscription;
     if (outcome === 'success') {
         showSuccess(t('core.billing.subscriptionSuccess'), t('core.billing.subscriptionSuccessDescription'));
+        waitForWebhook();
     } else if (outcome === 'canceled') {
         showWarning(t('core.billing.subscriptionCanceled'), t('core.billing.subscriptionCanceledDescription'));
     }
@@ -97,7 +109,7 @@ const sourceLabel = computed(() => {
     if (premiumSource.value === PREMIUM_SOURCE.ORGANIZATION && premiumOrg.value) {
         return t('core.billing.sourceViaOrg', { orgName: premiumOrg.value.organization_name });
     }
-    return pendingExternal.value?.label ?? t('core.billing.sourceNone');
+    return shownExternal.value?.label ?? t('core.billing.sourceNone');
 });
 </script>
 
@@ -150,18 +162,18 @@ const sourceLabel = computed(() => {
             />
 
             <UAlert
-                v-if="pendingExternal"
+                v-if="shownExternal"
                 color="info"
                 variant="subtle"
                 icon="i-lucide-clock"
-                :title="pendingExternal.label"
-                :description="pendingExternal.description"
+                :title="shownExternal.label"
+                :description="shownExternal.description"
                 :actions="
-                    pendingExternal.to
+                    shownExternal.to
                         ? [
                               {
                                   label: t('core.billing.seeDetails'),
-                                  to: pendingExternal.to,
+                                  to: shownExternal.to,
                                   color: 'neutral',
                                   variant: 'outline',
                               },
@@ -218,7 +230,7 @@ const sourceLabel = computed(() => {
                 </NuxtLink>
 
                 <UButton
-                    v-if="stripeEnabled && userPlansEnabled && !isPremium && !pendingExternal"
+                    v-if="stripeEnabled && userPlansEnabled && !isPremium && !shownExternal"
                     :label="t('core.billing.subscribePersonally')"
                     icon="i-lucide-sparkles"
                     :color="organizations.length > 0 ? 'neutral' : 'primary'"

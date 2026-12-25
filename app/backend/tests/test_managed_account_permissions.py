@@ -15,6 +15,7 @@ import pytest
 from fastapi import HTTPException
 
 from src.helpers.auth import get_current_nonmanaged_user, is_premium_effective
+from src.helpers.hooks import PremiumResolution, _reset_hooks_for_tests, on
 from src.models.managed_account_group import ManagedAccountGroupBase
 from src.models.user import UserBase
 from src.schemas.user import UserRead
@@ -87,6 +88,41 @@ class TestGetCurrentNonmanagedUser:
         with pytest.raises(HTTPException) as exc:
             await get_current_nonmanaged_user(u)
         assert exc.value.status_code == 403
+
+
+class TestPremiumResolution:
+    @pytest.fixture(autouse=True)
+    def reset_hooks(self):
+        _reset_hooks_for_tests()
+        yield
+        _reset_hooks_for_tests()
+
+    def test_app_can_replace_the_answer(self):
+        @on(PremiumResolution)
+        def _trial(_session, event):
+            event.is_premium = True
+
+        assert is_premium_effective(MagicMock(), _user_db(auth_method="password", is_premium=False)) is True
+
+    def test_app_gets_the_group_owner_and_our_answer(self):
+        """Eg a personal plan that doesn't cover the owner's managed accounts."""
+        seen = []
+
+        @on(PremiumResolution)
+        def _own_plan_only(_session, event):
+            seen.append((event.user.id, event.owner and event.owner.id, event.is_premium))
+            event.is_premium = event.is_premium and event.owner is None
+
+        owner = _user_db(user_id=1, auth_method="password", is_premium=True)
+        managed = _user_db(user_id=42, auth_method="access_code", managed_account_group_id=10)
+        session = MagicMock()
+        session.get.side_effect = lambda model, _key: (
+            _group(group_id=10, owner_id=1) if model is ManagedAccountGroupBase else owner
+        )
+
+        assert is_premium_effective(session, managed) is False
+        assert is_premium_effective(session, owner) is True
+        assert seen == [(42, 1, True), (1, None, True)]
 
 
 class TestIsPremiumEffective:

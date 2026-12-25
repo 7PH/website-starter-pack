@@ -35,7 +35,13 @@ export function useUserSubscription() {
     async function subscribeToPlan(plan: StripePlan) {
         subscribingPriceId.value = plan.price_id;
         try {
-            const response = await stripeApi.createUserCheckoutSession(plan.price_id);
+            const response = await stripeApi.createUserCheckoutSession(plan.price_id).catch((error) => {
+                // Already paying, maybe with a failed card: the portal is where that gets fixed.
+                if (getErrorCode(error) === 'already_subscribed') {
+                    return stripeApi.getBillingPortalUrl(window.location.href);
+                }
+                throw error;
+            });
             const bridge = useNativeBridge();
             if (bridge.isNative()) {
                 await bridge.openExternal(response.url);
