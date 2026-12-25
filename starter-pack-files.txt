@@ -143,6 +143,7 @@ app/backend/tests/test_org_invite_limits.py
 app/backend/tests/test_managed_account_permissions.py
 app/backend/tests/test_stripe_webhook.py
 app/backend/tests/test_stripe_cancel.py
+app/backend/tests/test_stripe_checkout.py
 app/backend/tests/test_stripe_ext.py
 app/backend/tests/test_signup_stripe.py
 app/backend/tests/test_file_upload.py

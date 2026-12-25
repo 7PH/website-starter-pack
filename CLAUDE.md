@@ -151,6 +151,8 @@ async def require_premium(
 
 Use `usePremiumStatus()` for entitlement reads outside markup; use `<PremiumBadge>` to mark premium content visually.
 
+Premium decided by the app (a trial, a plan that doesn't cover managed accounts): answer the `PremiumResolution` hook, fired by `is_premium_effective`. Don't write `users.is_premium`, it's recomputed from Stripe and organizations.
+
 Premium arranged outside Stripe (invoices, purchase orders, partners): return it from `config/premium-ext.ts`. The header, the account billing tab and both organization billing tabs then show it instead of selling a Stripe subscription.
 
 ## Type Generation

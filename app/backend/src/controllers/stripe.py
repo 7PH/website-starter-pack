@@ -24,6 +24,7 @@ from ..crud.users import (
 from ..helpers import stripe as stripe_helper
 from ..helpers.auth import get_current_nonmanaged_user, get_user_or_404
 from ..helpers.db import get_session
+from ..helpers.exception import coded_error
 from ..helpers.hooks import SubscriptionChanged, fire
 from ..helpers.redirects import validate_redirect_url
 from ..helpers.user_display import billing_name
@@ -86,14 +87,14 @@ def get_billing_portal(
 ):
     """Open the Stripe billing portal for the current user.
 
-    Returns 400 when the user has no active subscription — the frontend
+    Returns 400 when the user has no running subscription — the frontend
     sends them through ``POST /stripe/checkout`` first. The starterpack
     no longer auto-creates a $0 shell subscription on first portal open
     (removed in v3.4.0).
     """
     db_user = get_user_or_404(session, user.id)
 
-    if not db_user.stripe_id or not stripe_helper.has_active_subscription(db_user.stripe_id):
+    if not db_user.stripe_id or not stripe_helper.has_live_subscription(db_user.stripe_id):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="No active subscription. Use POST /stripe/checkout to subscribe.",
@@ -127,6 +128,10 @@ def create_user_checkout(
     prevents arbitrary-price checkout). On success the user is redirected
     to Stripe-hosted checkout; the webhook flips ``is_premium`` once
     payment completes.
+
+    Returns 409 (``already_subscribed``) when a paid subscription still runs,
+    also with a failed renewal, which no longer counts as premium: the billing
+    portal is where that gets fixed.
     """
     if not STRIPE_ENABLED or not stripe_helper.is_enabled():
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Billing not enabled")
@@ -144,6 +149,9 @@ def create_user_checkout(
         )
         session.add(db_user)
         session.commit()
+
+    if stripe_helper.has_live_subscription(db_user.stripe_id, paid_only=True):
+        raise coded_error(status.HTTP_409_CONFLICT, "already_subscribed", "You already have a subscription")
 
     origin = request.headers.get("origin", "")
     public_url = PUBLIC_URL or validate_redirect_url(origin) or ""
