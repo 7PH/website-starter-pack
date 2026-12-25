@@ -36,6 +36,11 @@
         "email_masked": {
           "title": "Email Masked",
           "type": "string"
+        },
+        "managed_account_count": {
+          "default": 0,
+          "title": "Managed Account Count",
+          "type": "integer"
         }
       },
       "required": [
@@ -243,6 +248,11 @@
           },
           "title": "Organizations",
           "type": "array"
+        },
+        "managed_account_count": {
+          "default": 0,
+          "title": "Managed Account Count",
+          "type": "integer"
         },
         "display_label": {
           "anyOf": [

@@ -51,6 +51,8 @@ class AdminUserRead(BaseModel):
     deleted_at: datetime | None = None
     custom_data: UserCustomData = Field(default_factory=UserCustomData)
     organizations: list[UserOrganizationInfo] = []
+    # Accounts in the groups this user owns. Only filled on the detail endpoint, like organizations.
+    managed_account_count: int = 0
     display_label: str | None = None
 
     model_config = ConfigDict(from_attributes=True)

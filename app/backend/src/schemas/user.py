@@ -206,6 +206,8 @@ class AccountDeletionInfo(BaseModel):
 
     requires_password: bool
     email_masked: str
+    # Accounts in the groups this user owns, deleted along with them.
+    managed_account_count: int = 0
 
 
 class AccountDeletionTokenRequest(BaseModel):

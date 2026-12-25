@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from ..constants import PASSWORD_MIN_LENGTH, EventType
 from ..crud.event_logs import log_event
+from ..crud.managed_account_groups import count_accounts_for_owner
 from ..crud.users import get_user_by_email, get_user_by_id, is_email_taken, soft_delete_user, update_user
 from ..helpers.account_deletion import mask_email, resolve_deletion_token
 from ..helpers.auth import (
@@ -331,6 +332,7 @@ def account_deletion_info(
         # authenticate by token alone.
         requires_password=user.auth_method == "password",
         email_masked=mask_email(user.email or ""),
+        managed_account_count=count_accounts_for_owner(session, user.id),
     )
 
 
@@ -361,7 +363,13 @@ def confirm_account_deletion(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid password")
 
     # Log before anonymization so the original user_id is captured
-    log_event(session, action=EventType.USER_DELETE_COMPLETE, user_id=user.id, request=request)
+    log_event(
+        session,
+        action=EventType.USER_DELETE_COMPLETE,
+        user_id=user.id,
+        details={"managed_accounts": count_accounts_for_owner(session, user.id)},
+        request=request,
+    )
 
     soft_delete_user(session, user)
 

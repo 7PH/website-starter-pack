@@ -238,6 +238,8 @@
                 "confirmPage": {
                     "title": "Confirmer la suppression du compte",
                     "warning": "Vous êtes sur le point de supprimer définitivement le compte associé à {email}. Cette action est irréversible.",
+                    "managedAccounts": "Le compte de vos groupes sera aussi supprimé | Les {n} comptes de vos groupes seront aussi supprimés",
+                    "managedAccountsDescription": "Les personnes qui les utilisent ne pourront plus se connecter, et tout ce qui est enregistré dans ces comptes sera perdu.",
                     "passwordLabel": "Entrez votre mot de passe pour confirmer",
                     "deleteButton": "Supprimer mon compte",
                     "wrongPassword": "Mot de passe incorrect",
