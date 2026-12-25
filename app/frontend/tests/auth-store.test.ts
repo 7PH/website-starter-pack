@@ -121,6 +121,16 @@ describe('refreshToken', () => {
         expect(localStorage.getItem(STORAGE_TOKEN_KEY)).toContain('visitor');
     });
 
+    it('does not bring "open as" back once the same account signed in by itself', async () => {
+        const auth = useAuth();
+        auth.startOpenAs({ ...user(2, 'opened'), token_parsed: token('', 1).token_parsed });
+        const refresh = auth.refreshToken();
+        auth.saveUserToken(user(2, 'visitor'));
+        answers[0]!.resolve({ ...user(2, 'opened-refreshed'), token_parsed: token('', 1).token_parsed });
+        await refresh;
+        expect(auth.token?.access_token).toBe('visitor');
+    });
+
     it('does not sign out someone who signed in before the old token was refused', async () => {
         const { auth, refresh } = refreshAsOwner();
         auth.saveUserToken(user(2, 'visitor'));
