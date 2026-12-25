@@ -1,5 +1,6 @@
 # ⚠️ STARTERPACK CORE — DO NOT MODIFY. This file is managed by the starterpack.
 
+import logging
 from datetime import UTC, datetime, timedelta
 
 import bcrypt
@@ -20,6 +21,8 @@ from ..schemas.user import UserRead, UserTokenUpdate
 from .db import get_session
 from .exception import InvalidTokenException
 from .user_display import billing_name
+
+logger = logging.getLogger(__name__)
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/users/login")
 
@@ -167,6 +170,9 @@ def setup_new_user_stripe(session: Session, user: UserBase, *, allow_orphan_reus
     going through ``POST /stripe/checkout``. (The starterpack used to
     auto-create a $0 subscription here; removed in v3.4.0 as part of the
     cleaner subscribe / manage split.)
+
+    Never fails the sign-up: when Stripe refuses or is down, ``stripe_id`` stays
+    empty and checkout creates the customer.
     """
     from ..crud.users import get_user_by_id, update_user
     from . import stripe as stripe_helper
@@ -176,12 +182,17 @@ def setup_new_user_stripe(session: Session, user: UserBase, *, allow_orphan_reus
     check_user_exists = (
         (lambda uid: get_user_by_id(session, uid) is not None) if allow_orphan_reuse else (lambda uid: True)
     )
-    user.stripe_id = stripe_helper.sync_customer(
-        user_id=user.id,
-        email=user.email,
-        name=billing_name(user),
-        check_user_exists=check_user_exists,
-    )
+    try:
+        user.stripe_id = stripe_helper.sync_customer(
+            user_id=user.id,
+            email=user.email,
+            name=billing_name(user),
+            check_user_exists=check_user_exists,
+        )
+    except HTTPException:
+        # The account is already saved: a 500 here would leave it behind and make a retry answer "already registered".
+        logger.warning("User %s signed up without a Stripe customer, checkout will create it", user.id)
+        return
     update_user(session, user)
 
 
