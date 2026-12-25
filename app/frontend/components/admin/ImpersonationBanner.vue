@@ -37,7 +37,10 @@ async function stopImpersonation() {
 async function stopOpenAs() {
     isLoading.value = true;
     try {
+        const ownerId = auth.token?.token_parsed.parent_user_id;
         auth.stopOpenAs();
+        // Someone else signed in from another tab: this is their session now
+        if (auth.user?.id !== ownerId) return await navigateTo('/');
         showSuccess(t('core.managed_accounts.openAsEnded'));
         await navigateTo('/managed-account-groups');
     } finally {

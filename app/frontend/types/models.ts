@@ -152,6 +152,7 @@ export type NewPassword = string;
 export type CreatedAt = string;
 export type ExpiresAt = string;
 export type RealAdminId = number | null;
+export type ParentUserId = number | null;
 export type AccessToken = string;
 export type TokenType = string;
 export type Email2 = string;
@@ -715,6 +716,7 @@ export interface UserToken {
   created_at: CreatedAt;
   expires_at: ExpiresAt;
   real_admin_id?: RealAdminId;
+  parent_user_id?: ParentUserId;
 }
 export interface UserTokenUpdate {
   access_token: AccessToken;

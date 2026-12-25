@@ -243,6 +243,7 @@ def refresh_token(
                 created_at=datetime.fromtimestamp(token_created, tz=UTC),
                 expires_at=datetime.fromtimestamp(token_exp, tz=UTC),
                 real_admin_id=real_admin_id,
+                parent_user_id=data.get("parent_user_id"),
             ),
             user=user_read,
         )

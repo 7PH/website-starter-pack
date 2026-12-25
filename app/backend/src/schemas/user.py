@@ -169,6 +169,8 @@ class UserToken(BaseModel):
     created_at: datetime.datetime
     expires_at: datetime.datetime
     real_admin_id: int | None = None
+    # The group owner, when they opened this managed account from their own session
+    parent_user_id: int | None = None
 
 
 class UserTokenUpdate(BaseModel):

@@ -183,6 +183,7 @@ class TestOpenAs:
         assert result.user.id == 100
         assert result.user.auth_method == "access_code"
         assert result.token_parsed.real_admin_id is None  # not an admin impersonation
+        assert result.token_parsed.parent_user_id == 1
 
 
 def _mock_existing_names(session: MagicMock, names: list[str]) -> None:
