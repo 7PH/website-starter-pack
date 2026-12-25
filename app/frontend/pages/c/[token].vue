@@ -10,7 +10,7 @@ const { t } = useI18n();
 const route = useRoute();
 const api = useApi();
 const pickerLink = usePickerLink();
-const { code, codeError, isSigningIn, replacesAccount, confirmSwitch, openPersonalLink, signIn } = useCodeSignIn();
+const { code, codeError, isSigningIn, replacesAccount, switchConfirmed, signIn } = useCodeSignIn();
 
 const token = computed(() => String(route.params.token));
 
@@ -20,8 +20,7 @@ const notFound = ref(false);
 
 const selectedId = ref<number | null>(null);
 
-// A personal link (e.g. a printed QR code) carries `#a=<managed account id>&code=<code>`.
-// It lives in the fragment so the code never reaches the server or its logs.
+// Personal links made before `/c` existed (e.g. printed QR codes) carry `#a=<managed account id>&code=<code>`.
 function personalLink(): FullCode | null {
     const params = new URLSearchParams(window.location.hash.slice(1));
     const id = Number(params.get('a'));
@@ -30,17 +29,12 @@ function personalLink(): FullCode | null {
 }
 
 async function load() {
+    const link = personalLink();
+    if (link) return navigateTo(`/c#${writeFullCode(link)}`, { replace: true });
     isLoading.value = true;
     notFound.value = false;
     try {
         payload.value = await api.get<PublicPickerPayload>(`/c/${token.value}`);
-        const link = personalLink();
-        if (link && payload.value.members.some((m) => m.managed_account_id === link.id)) {
-            selectedId.value = link.id;
-            code.value = link.code;
-            openPersonalLink(link);
-            return;
-        }
         // Pre-select the last name this browser used, if any.
         const remembered = pickerLink.read();
         if (remembered?.token === token.value && remembered.lastAccountId) {
@@ -98,7 +92,7 @@ function back() {
             icon="i-lucide-link-2-off"
         />
 
-        <ManagedAccountsSwitchWarning v-else-if="payload && replacesAccount" @confirm="confirmSwitch" />
+        <ManagedAccountsSwitchWarning v-else-if="payload && replacesAccount" @confirm="switchConfirmed = true" />
 
         <template v-else-if="payload">
             <header class="picker__header">

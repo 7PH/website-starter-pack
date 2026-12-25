@@ -15,14 +15,7 @@ const auth = useAuth();
                 {{ t('core.managed_accounts.switchWarning', { name: auth.user?.display_label ?? auth.user?.email }) }}
             </p>
             <div class="flex flex-wrap justify-center gap-2">
-                <!-- replace: the address may hold a code, which would stay in the history. -->
-                <UButton
-                    :label="t('core.managed_accounts.switchBack')"
-                    color="neutral"
-                    variant="outline"
-                    to="/"
-                    replace
-                />
+                <UButton :label="t('core.managed_accounts.switchBack')" color="neutral" variant="outline" to="/" />
                 <UButton :label="t('core.managed_accounts.switchContinue')" color="warning" @click="$emit('confirm')" />
             </div>
         </div>

@@ -416,6 +416,7 @@ app/frontend/tests/cms.test.ts
 app/frontend/tests/admin-nav.test.ts
 app/frontend/tests/useBreadcrumb.test.ts
 app/frontend/tests/name-import.test.ts
+app/frontend/tests/code-sign-in.test.ts
 app/frontend/tests/full-code.test.ts
 app/frontend/tests/headers.test.ts
 

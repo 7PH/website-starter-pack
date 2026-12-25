@@ -12,7 +12,8 @@ export function useCodeSignIn() {
     // Inline under the field: a corner toast fades before a pupil reads it, and the backend detail is English.
     const codeError = ref('');
     const isSigningIn = ref(false);
-    watch(code, () => (codeError.value = ''));
+    // sync: a check made right after setting the code keeps its error.
+    watch(code, () => (codeError.value = ''), { flush: 'sync' });
 
     // Signing in here replaces the session in every tab. An owner or admin opening their own group's link must be asked
     // first, or they're silently switched to a managed account. Managed accounts switching between themselves need no warning.
@@ -20,26 +21,6 @@ export function useCodeSignIn() {
     const replacesAccount = computed(
         () => auth.isLoggedIn && auth.user?.managed_account_group_id == null && !switchConfirmed.value,
     );
-    // Personal link waiting for that answer. Its code stays in the address bar until then, so a reload keeps it.
-    let pendingLink: FullCode | null = null;
-
-    async function confirmSwitch() {
-        switchConfirmed.value = true;
-        if (pendingLink) await openPersonalLink(pendingLink);
-    }
-
-    /** Sign in with the code of a personal link, once it's out of the address bar and history. */
-    async function openPersonalLink(link: FullCode) {
-        if (replacesAccount.value) {
-            pendingLink = link;
-            return;
-        }
-        pendingLink = null;
-        // Not history.replaceState: the router keeps the address it knows and writes it back when leaving the page.
-        await router.replace({ hash: '' });
-        await signIn(link);
-    }
-
     async function signIn({ id, code: secret }: FullCode) {
         codeError.value = '';
         isSigningIn.value = true;
@@ -58,5 +39,5 @@ export function useCodeSignIn() {
         }
     }
 
-    return { code, codeError, isSigningIn, replacesAccount, confirmSwitch, openPersonalLink, signIn };
+    return { code, codeError, isSigningIn, replacesAccount, switchConfirmed, signIn };
 }
