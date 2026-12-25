@@ -12,7 +12,7 @@ app/backend/migrations/2026-10-24-v5.4.0-cms.sql
 app/backend/migrations/2026-11-20-v6.5.0-cms-media-library.sql
 app/backend/migrations/2026-11-27-v6.10.0-org-email-not-unique.sql
 app/backend/migrations/2026-11-27-v6.10.0-user-token-version.sql
-app/backend/migrations/2026-12-26-vNEXT-drop-logged-code-hash.sql
+app/backend/migrations/2026-12-26-v6.22.0-drop-logged-code-hash.sql
 app/backend/ruff.toml
 app/backend/src/main.py
 app/backend/src/main_ext.py:template

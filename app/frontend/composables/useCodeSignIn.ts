@@ -9,7 +9,7 @@ export function useCodeSignIn() {
     const { showError } = useToastHelpers();
 
     const code = ref('');
-    // Inline under the field: a corner toast fades before a pupil reads it, and the backend detail is English.
+    // Inline under the field: a corner toast fades before anyone reads it, and the backend detail is English.
     const codeError = ref('');
     const isSigningIn = ref(false);
     // sync: a check made right after setting the code keeps its error.
@@ -21,6 +21,7 @@ export function useCodeSignIn() {
     const replacesAccount = computed(
         () => auth.isLoggedIn && auth.user?.managed_account_group_id == null && !switchConfirmed.value,
     );
+
     async function signIn({ id, code: secret }: FullCode) {
         codeError.value = '';
         isSigningIn.value = true;
