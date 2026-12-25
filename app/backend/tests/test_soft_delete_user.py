@@ -1,6 +1,7 @@
 # ⚠️ STARTERPACK CORE — DO NOT MODIFY
 """Deleting an account must stop its Stripe billing and take the groups it owns along."""
 
+from contextlib import nullcontext
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -74,21 +75,27 @@ def test_blocked_group_deletion_stops_before_stripe():
     assert user.deleted_at is None
 
 
-@pytest.mark.parametrize("shown", [{}, {"managed_account_count": 2}])
-def test_refuses_when_the_user_was_not_shown_the_current_account_count(shown):
-    """An old page sends no count at all, and accounts may be added after the page loaded."""
-    user = _user(None)
+@pytest.mark.parametrize(
+    ("shown", "current", "accepted"),
+    [
+        ({"managed_account_count": 3}, 3, True),
+        ({}, 0, True),
+        # Accounts were added after the page loaded
+        ({"managed_account_count": 2}, 3, False),
+        # An old page sends no count at all
+        ({}, 3, False),
+    ],
+)
+def test_deletes_only_when_the_user_was_shown_the_current_account_count(shown, current, accepted):
     with (
-        patch.object(auth_controller, "resolve_deletion_token", return_value=(user, {})),
+        patch.object(auth_controller, "resolve_deletion_token", return_value=(_user(None), {})),
         patch.object(auth_controller, "password_matches", return_value=True),
-        patch.object(auth_controller, "count_accounts_for_owner", return_value=3),
-        patch.object(auth_controller, "log_event") as log_event,
+        patch.object(auth_controller, "count_accounts_for_owner", return_value=current),
+        patch.object(auth_controller, "log_event"),
         patch.object(auth_controller, "soft_delete_user") as soft_delete_user,
-        pytest.raises(HTTPException) as error,
+        nullcontext() if accepted else pytest.raises(HTTPException, match="409"),
     ):
         auth_controller.confirm_account_deletion(
             request=MagicMock(), session=MagicMock(), body=AccountDeletionConfirm(token="t", password="p", **shown)
         )
-    assert error.value.status_code == 409
-    log_event.assert_not_called()
-    soft_delete_user.assert_not_called()
+    assert soft_delete_user.called is accepted

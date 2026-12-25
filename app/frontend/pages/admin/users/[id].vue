@@ -161,7 +161,10 @@ async function setCmsEditor(value: boolean) {
 }
 
 async function deleteUser() {
-    const count = user.value?.managed_account_count;
+    // The count may have changed since the page loaded.
+    await refreshUser();
+    if (!user.value) return showError(null, 'core.errors.generic');
+    const count = user.value.managed_account_count;
     const owned = count ? ` This also deletes the ${count} managed account(s) in their groups.` : '';
     const confirmed = await modal.open('confirm', {
         title: 'Delete User',
