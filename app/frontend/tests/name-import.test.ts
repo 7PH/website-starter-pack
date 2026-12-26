@@ -1,7 +1,7 @@
 // ⚠️ STARTERPACK CORE — DO NOT MODIFY. This file is managed by the starterpack.
 
 import { describe, expect, it } from 'vitest';
-import { detectLastNameFirst, duplicateNames, splitNameLine } from '~/utils/name-import';
+import { detectLastNameFirst, duplicateNames, splitNameLine, splitNames } from '~/utils/name-import';
 
 describe('detectLastNameFirst', () => {
     it('detects ALL-CAPS surnames written first', () => {
@@ -32,6 +32,36 @@ describe('splitNameLine', () => {
         expect(splitNameLine('DE LA TOUR Hugo', ' ')).toEqual(['DE LA TOUR', 'Hugo']);
         expect(splitNameLine('Jean Pierre MARTIN', ' ')).toEqual(['Jean Pierre', 'MARTIN']);
         expect(splitNameLine('Marie Anne Dupont', ' ')).toEqual(['Marie', 'Anne Dupont']);
+    });
+});
+
+describe('splitNames', () => {
+    it('makes several names of a line with two separators or more', () => {
+        const names = [
+            ['Anna', ''],
+            ['Paul', ''],
+            ['Joan', ''],
+        ];
+        expect(splitNames(['Anna, Paul, Joan'], ',')).toEqual(names);
+        expect(splitNames(['Anna; Paul; Joan;'], ';')).toEqual(names);
+        expect(splitNames(['Anna DOE, Paul MARTIN, Joan ROE'], ',')[1]).toEqual(['Paul', 'MARTIN']);
+        expect(splitNames(['Table 1, Table 2, Table 3'], ',')).toHaveLength(3);
+    });
+
+    it('keeps "last, first" as one name, next to such a line too', () => {
+        expect(splitNames(['DOE, Anna', 'ROE, Joan,', 'Tom, Lea, Max'], ',').slice(0, 2)).toEqual([
+            ['DOE', 'Anna'],
+            ['ROE', 'Joan'],
+        ]);
+    });
+
+    it('ignores the other columns of an export', () => {
+        const names = [
+            ['Nom', 'Prénom'],
+            ['MARTIN', 'Alice'],
+        ];
+        expect(splitNames(['Nom;Prénom;Sexe;Classe', 'MARTIN;Alice;F;5B'], ';')).toEqual(names);
+        expect(splitNames(['Nom\tPrénom\tSexe', 'MARTIN\tAlice\tF'], '\t')).toEqual(names);
     });
 });
 
