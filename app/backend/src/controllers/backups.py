@@ -12,14 +12,17 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+from collections.abc import Iterable, Iterator
 from datetime import datetime
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import FileResponse
+from sqlalchemy.orm import Session
 
 from ..constants import CMS_ENABLED
 from ..helpers.auth import get_current_admin
+from ..helpers.db import get_session, give_back
 from ..helpers.logging import get_logger
 from ..schemas.backup import BackupInfo, BackupListResponse, BackupTag, RestoreRequest
 from ..schemas.user import UserRead
@@ -217,16 +220,38 @@ def validate_backup_filename(filename: str, allow_media: bool = False) -> Path:
 
 # The whole schema goes, not only its tables: a type or a sequence left behind would make the restore fail.
 RESET_SQL = (
-    b"SET client_min_messages = warning; DROP SCHEMA public CASCADE; "
-    b"CREATE SCHEMA public AUTHORIZATION pg_database_owner; "
-    b"GRANT USAGE ON SCHEMA public TO PUBLIC;\n"
+    b"BEGIN; SET client_min_messages = warning; DROP SCHEMA public CASCADE; "
+    b"CREATE SCHEMA public AUTHORIZATION pg_database_owner; GRANT USAGE ON SCHEMA public TO PUBLIC;\n"
 )
-# Lines newer versions of pg_dump write, that an older psql or server refuses. Not needed to restore.
-SKIPPED_DUMP_LINES = (b"\\restrict ", b"\\unrestrict ", b"SET transaction_timeout = ")
+OWNER_OR_GRANT_RE = re.compile(rb"^(ALTER .* OWNER TO|ALTER DEFAULT PRIVILEGES|GRANT|REVOKE) .*;$")
+
+
+def adapt_dump(lines: Iterable[bytes]) -> Iterator[bytes]:
+    """Make a pg_dump restorable here, leaving the tables' data alone. db-restore.sh does the same.
+
+    - Drops lines newer versions of pg_dump write, that an older psql or server refuses. Not needed to restore.
+    - Lets owners and grants fail: the users they name may not exist here (eg a production backup).
+    """
+    in_data = False
+    for line in lines:
+        if in_data or (line.startswith(b"COPY ") and line.rstrip().endswith(b" FROM stdin;")):
+            in_data = line.rstrip(b"\n") != b"\\."
+            yield line
+        elif line.startswith((b"\\restrict ", b"\\unrestrict ", b"SET transaction_timeout = ")):
+            continue
+        elif OWNER_OR_GRANT_RE.match(line):
+            yield b"\\set ON_ERROR_ROLLBACK on\n\\set ON_ERROR_STOP off\n"
+            yield line
+            yield b"\\set ON_ERROR_ROLLBACK off\n\\set ON_ERROR_STOP on\n"
+        else:
+            yield line
 
 
 def run_restore(filepath: Path) -> None:
-    """Replace the public schema with a gzipped backup, in one transaction: if anything fails, the current data stays."""
+    """Replace the public schema with a gzipped backup.
+
+    In one transaction, committed only once the whole file went through: on an error or an interruption, the current data stays.
+    """
     env, db_host, db_user, db_name = _pg_env()
     # Read the whole dump first: a cut file would restore up to the cut and pass for a success.
     try:
@@ -239,10 +264,9 @@ def run_restore(filepath: Path) -> None:
             detail=f"Backup file unreadable: {e}",
         ) from e
 
-    command = ["psql", "-q", "-v", "ON_ERROR_STOP=1", "--single-transaction", "-f", "-"]
     with gzip.open(filepath, "rb") as src, tempfile.TemporaryFile() as errfile:
         proc = subprocess.Popen(
-            [*command, "-h", db_host, "-U", db_user, "-d", db_name],
+            ["psql", "-q", "-v", "ON_ERROR_STOP=1", "-h", db_host, "-U", db_user, "-d", db_name],
             stdin=subprocess.PIPE,
             stdout=subprocess.DEVNULL,
             stderr=errfile,
@@ -251,7 +275,8 @@ def run_restore(filepath: Path) -> None:
         # psql stops reading at the first error, which is in stderr
         with contextlib.suppress(BrokenPipeError):
             proc.stdin.write(RESET_SQL)
-            proc.stdin.writelines(line for line in src if not line.startswith(SKIPPED_DUMP_LINES))
+            proc.stdin.writelines(adapt_dump(src))
+            proc.stdin.write(b"COMMIT;\n")
         with contextlib.suppress(BrokenPipeError):
             proc.stdin.close()
         returncode = proc.wait()
@@ -326,6 +351,7 @@ def restore_backup(
     filename: str,
     body: RestoreRequest,
     admin: UserRead = Depends(get_current_admin),
+    session: Session = Depends(get_session),
 ):
     """Restore database from a backup. Creates a safety backup first."""
     filepath = validate_backup_filename(filename)
@@ -336,6 +362,9 @@ def restore_backup(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Confirmation filename does not match",
         )
+
+    # Its lock on the users table, from checking the admin, would block the restore.
+    give_back(session)
 
     # Create pre-restore safety backup
     logger.info(f"Creating pre-restore backup before restoring {filename} (admin {admin.id})")
