@@ -619,7 +619,8 @@
                 "importFailed": "Couldn't import accounts.",
                 "importEmpty": "Paste names above to preview.",
                 "existing": "Already in the group",
-                "repeated": "Twice in the list"
+                "repeated": "Twice in the list",
+                "leftOut": "Only the first two columns are read. Left out: {fields}. If these are names, put one name per line."
             },
             "switchWarning": "You are signed in as {name}. Signing in here will sign you out of that account, in every tab.",
             "switchContinue": "Continue",

@@ -5,6 +5,11 @@
  * Reads token from URL fragment (#token) and confirms the email change.
  */
 
+definePageMeta({
+    // Another link opened in the same tab only changes the hash: start over with its token.
+    key: (route) => route.fullPath,
+});
+
 const router = useRouter();
 const accountActions = useAccountActions();
 const auth = useAuth();

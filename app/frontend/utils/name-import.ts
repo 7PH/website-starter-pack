@@ -33,13 +33,26 @@ function hasOtherColumns(rows: string[][]): boolean {
     return columns.slice(2).some((values) => values.length > 1 && (mostlyDigits(values) || oftenRepeated(values)));
 }
 
+const toRows = (lines: string[], delimiter: string) =>
+    lines.map((line) => line.split(delimiter).map((field) => field.trim()));
+
+const canHoldSeveralNames = (rows: string[][], delimiter: string) =>
+    (delimiter === ',' || delimiter === ';') && !hasOtherColumns(rows);
+
+/** What `splitNames` leaves out of a list read as columns, to show it before importing. */
+export function leftOutFields(lines: string[], delimiter: string): string[] {
+    const rows = toRows(lines, delimiter);
+    if (delimiter === ' ' || canHoldSeveralNames(rows, delimiter)) return [];
+    return [...new Set(rows.flatMap((row) => row.slice(2)).filter(Boolean))];
+}
+
 /**
  * The [first field, second field] of each name in a pasted list. A line with three names or more, as in
  * "Anna, Paul, Joan", gives them all.
  */
 export function splitNames(lines: string[], delimiter: string): [string, string][] {
-    const rows = lines.map((line) => line.split(delimiter).map((field) => field.trim()));
-    const canHoldSeveral = (delimiter === ',' || delimiter === ';') && !hasOtherColumns(rows);
+    const rows = toRows(lines, delimiter);
+    const canHoldSeveral = canHoldSeveralNames(rows, delimiter);
     return lines.flatMap((line, i) => {
         const names = rows[i]!.filter(Boolean);
         return canHoldSeveral && names.length > 2

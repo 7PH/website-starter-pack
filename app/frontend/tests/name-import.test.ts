@@ -1,7 +1,7 @@
 // ⚠️ STARTERPACK CORE — DO NOT MODIFY. This file is managed by the starterpack.
 
 import { describe, expect, it } from 'vitest';
-import { detectLastNameFirst, duplicateNames, splitNameLine, splitNames } from '~/utils/name-import';
+import { detectLastNameFirst, duplicateNames, leftOutFields, splitNameLine, splitNames } from '~/utils/name-import';
 
 describe('detectLastNameFirst', () => {
     it('detects ALL-CAPS surnames written first', () => {
@@ -73,6 +73,20 @@ describe('splitNames', () => {
 
     it('takes the first two columns of a spreadsheet', () => {
         expect(splitNames(['MARTIN\tAlice\tParis'], '\t')).toEqual([['MARTIN', 'Alice']]);
+    });
+});
+
+describe('leftOutFields', () => {
+    it('gives what a list read as columns leaves out', () => {
+        expect(leftOutFields(['MARTIN;Alice;F;5B', 'DUPONT;Léa;F;5B'], ';')).toEqual(['F', '5B']);
+        expect(leftOutFields(['MARTIN\tAlice\tParis'], '\t')).toEqual(['Paris']);
+        // Names, but one comes back in the same column.
+        expect(leftOutFields(['Anna, Paul, Joan', 'Tom, Lea, Joan', 'Max, Eva, Ian'], ',')).toEqual(['Joan', 'Ian']);
+    });
+
+    it('is empty when every name is read', () => {
+        expect(leftOutFields(['Anna, Paul, Joan', 'DOE, Anna'], ',')).toEqual([]);
+        expect(leftOutFields(['Marie Anne Dupont'], ' ')).toEqual([]);
     });
 });
 

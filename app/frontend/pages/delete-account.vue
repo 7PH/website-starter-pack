@@ -10,6 +10,11 @@
 import { confirmAccountDeletion, getAccountDeletionInfo } from '~/utils/api/auth';
 import { getErrorStatus } from '~/utils/errors';
 
+definePageMeta({
+    // Another link opened in the same tab only changes the hash: start over with its token.
+    key: (route) => route.fullPath,
+});
+
 const router = useRouter();
 const auth = useAuth();
 const { t } = useI18n();
