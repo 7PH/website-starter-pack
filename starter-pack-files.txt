@@ -375,6 +375,7 @@ app/frontend/components/managed-accounts/AccountName.vue
 app/frontend/components/managed-accounts/CodeForm.vue
 app/frontend/components/managed-accounts/CodeLink.vue
 app/frontend/components/managed-accounts/CodeModal.vue
+app/frontend/components/managed-accounts/RenameModal.vue
 app/frontend/components/managed-accounts/SwitchWarning.vue
 app/frontend/pages/admin/backups/index.vue
 app/frontend/pages/admin/config/index.vue

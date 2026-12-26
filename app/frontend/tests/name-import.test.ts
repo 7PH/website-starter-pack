@@ -1,7 +1,14 @@
 // ⚠️ STARTERPACK CORE — DO NOT MODIFY. This file is managed by the starterpack.
 
 import { describe, expect, it } from 'vitest';
-import { detectLastNameFirst, duplicateNames, leftOutFields, splitNameLine, splitNames } from '~/utils/name-import';
+import {
+    detectDelimiter,
+    detectLastNameFirst,
+    duplicateNames,
+    leftOutFields,
+    splitNameLine,
+    splitNames,
+} from '~/utils/name-import';
 
 describe('detectLastNameFirst', () => {
     it('detects ALL-CAPS surnames written first', () => {
@@ -59,7 +66,6 @@ describe('splitNames', () => {
     });
 
     it.each([
-        ['a header', ['Nom;Prénom;Sexe;Classe', 'MARTIN;Alice;F;5B', 'DUPONT;Léa;F;5B']],
         ['a title', ['Classe 5B', 'MARTIN;Alice;F;5B', 'DUPONT;Léa;F;5B']],
         ['an incomplete line', ['MARTIN;Alice;F;5B', 'ROE;Tom;M;5B', 'DUPONT;Léa']],
         ['a gender only', ['MARTIN;Alice;F', 'DUPONT;Léa;F', 'ROE;Tom;M']],
@@ -73,6 +79,47 @@ describe('splitNames', () => {
 
     it('takes the first two columns of a spreadsheet', () => {
         expect(splitNames(['MARTIN\tAlice\tParis'], '\t')).toEqual([['MARTIN', 'Alice']]);
+    });
+});
+
+describe('a list copied from a spreadsheet or a document', () => {
+    /** What the window makes of a pasted text, before any choice by the owner. */
+    function read(text: string): string[] {
+        const lines = text.split('\n');
+        const delimiter = detectDelimiter(lines);
+        const lastFirst = detectLastNameFirst(lines, delimiter);
+        return splitNames(lines, delimiter).map(([a, b]) => (lastFirst && b ? `${b} ${a}` : `${a} ${b}`.trim()));
+    }
+    const people = ['Alice Martin', 'Tom Roe'];
+
+    it.each([
+        ['headings', 'Nom;Prénom\nMartin;Alice\nRoe;Tom'],
+        ['headings, first name first', 'First name,Last name\nAlice,Martin\nTom,Roe'],
+        ['a column of numbers', 'N°\tNOM\tPrénom\n1\tMartin\tAlice\n2\tRoe\tTom'],
+        ['numbers and a missing one', 'N°;Nom;Prénom\n1;Martin;Alice\n;Roe;Tom'],
+        ['numbers without a heading', '1;Alice;Martin\n2;Tom;Roe'],
+        ['numbers with a dot', 'N°\tNom\tPrénom\n1.\tMartin\tAlice\n2.\tRoe\tTom'],
+        ['a column only its heading tells apart', 'Nom;Prénom;Ville\nMartin;Alice;Paris\nRoe;Tom;Lyon'],
+        ['a numbered list', '1. Alice Martin\n2) Tom Roe'],
+        ['dashes and bullets', '- Alice Martin\n• Tom Roe'],
+        ['a numbered line', '1. Alice Martin, 2. Tom Roe, 3. Léa'],
+        ['pairs on one line', 'MARTIN, Alice; ROE, Tom'],
+    ])('reads %s', (_, text) => {
+        expect(read(text).map((name) => name.toLowerCase())).toEqual(
+            expect.arrayContaining(people.map((name) => name.toLowerCase())),
+        );
+        expect(read(text)).toHaveLength(text.includes('3. Léa') ? 3 : 2);
+    });
+
+    it('reads both separators on one line', () => {
+        expect(read('Léa ; Tom; Hugo, Jean-Baptiste')).toEqual(['Léa', 'Tom', 'Hugo', 'Jean-Baptiste']);
+        expect(read('DOE, Anna\nROE, Joan\nLéa; Tom; Max')).toEqual(['Anna DOE', 'Joan ROE', 'Léa', 'Tom', 'Max']);
+    });
+
+    it('keeps names that look like headings or numbers', () => {
+        expect(read('Nom, Anna\nRoe, Joan')).toEqual(['Nom Anna', 'Roe Joan']);
+        expect(read('Table 1\nTable 2')).toEqual(['Table 1', 'Table 2']);
+        expect(read('Student')).toEqual(['Student']);
     });
 });
 

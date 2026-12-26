@@ -28,12 +28,12 @@ const showBulkImport = ref(false);
 const showEditGroup = ref(false);
 const newAccountName = ref('');
 const newAccountError = ref('');
-const editGroupName = ref('');
 const isMutating = ref(false);
 // The account an action is running on. One at a time.
 const busyId = ref<number | null>(null);
 // The account whose code is shown
 const codeAccount = ref<ManagedAccountRead | null>(null);
+const renamedAccount = ref<ManagedAccountRead | null>(null);
 
 const group = computed(() => groups.value.find((g) => g.id === groupId.value) || null);
 const sortedAccounts = computed(() =>
@@ -85,6 +85,11 @@ function rowMenu(account: ManagedAccountRead) {
         ...(moveItems.length ? [moveItems] : []),
         [
             {
+                label: t('core.managed_accounts.rename'),
+                icon: 'i-lucide-pencil',
+                onSelect: () => (renamedAccount.value = account),
+            },
+            {
                 label: t('core.managed_accounts.reissueCode'),
                 icon: 'i-lucide-key-round',
                 onSelect: () => reissueCode(account),
@@ -105,7 +110,6 @@ async function loadAll() {
         const [allGroups, accs] = await Promise.all([composable.listGroups(), composable.listAccounts(groupId.value)]);
         groups.value = allGroups;
         accounts.value = accs;
-        if (group.value) editGroupName.value = group.value.name;
     } catch (error) {
         // Without a group, the page itself shows the error.
         if (group.value) showError(error, 'core.managed_accounts.loadFailed');
@@ -166,23 +170,13 @@ async function rotateLink() {
     }
 }
 
-async function renameGroup() {
-    if (!group.value) return;
-    const name = editGroupName.value.trim();
-    if (!name || name === group.value.name) {
-        showEditGroup.value = false;
-        return;
-    }
-    isMutating.value = true;
+async function renameGroup(name: string) {
     try {
-        const updated = await composable.updateGroup(group.value.id, { name });
+        const updated = await composable.updateGroup(groupId.value, { name });
         groups.value = groups.value.map((g) => (g.id === updated.id ? updated : g));
         showSuccess(t('core.managed_accounts.groupUpdated'));
-        showEditGroup.value = false;
-    } catch (error) {
-        showError(error, 'core.managed_accounts.groupUpdateFailed');
-    } finally {
-        isMutating.value = false;
+    } catch {
+        return t('core.managed_accounts.groupUpdateFailed');
     }
 }
 
@@ -210,10 +204,13 @@ async function deleteGroup() {
     }
 }
 
+const isNameTaken = (name: string, except?: number) =>
+    accounts.value.some((a) => a.id !== except && nameKey(a.display_name ?? '') === nameKey(name));
+
 async function addAccount() {
     const display_name = newAccountName.value.trim();
     if (!display_name || isMutating.value) return;
-    if (accounts.value.some((a) => nameKey(a.display_name ?? '') === nameKey(display_name))) {
+    if (isNameTaken(display_name)) {
         newAccountError.value = t('core.managed_accounts.nameTaken', { name: display_name });
         return;
     }
@@ -228,6 +225,18 @@ async function addAccount() {
         showError(error, 'core.managed_accounts.accountCreateFailed');
     } finally {
         isMutating.value = false;
+    }
+}
+
+async function renameAccount(name: string) {
+    const id = renamedAccount.value!.id;
+    if (isNameTaken(name, id)) return t('core.managed_accounts.nameTaken', { name });
+    try {
+        const updated = await composable.updateAccount(id, { display_name: name });
+        accounts.value = accounts.value.map((a) => (a.id === id ? updated : a));
+        showSuccess(t('core.managed_accounts.accountRenamed'));
+    } catch {
+        return t('core.managed_accounts.accountRenameFailed');
     }
 }
 
@@ -495,39 +504,23 @@ async function openAs(account: ManagedAccountRead) {
             </template>
         </UModal>
 
-        <UModal v-model:open="showEditGroup">
-            <template #content>
-                <UCard>
-                    <template #header>
-                        <UiModalHeader :title="t('core.managed_accounts.renameGroup')" @close="showEditGroup = false" />
-                    </template>
+        <ManagedAccountsRenameModal
+            v-if="showEditGroup && group"
+            :title="t('core.managed_accounts.renameGroup')"
+            :label="t('core.managed_accounts.groupName')"
+            :name="group.name"
+            :save="renameGroup"
+            @close="showEditGroup = false"
+        />
 
-                    <form class="create-form" @submit.prevent="renameGroup">
-                        <UFormField :label="t('core.managed_accounts.groupName')" required>
-                            <UInput v-model="editGroupName" autofocus class="w-full" />
-                        </UFormField>
-                        <button type="submit" class="hidden" tabindex="-1" aria-hidden="true" />
-                    </form>
-
-                    <template #footer>
-                        <UiFormActions>
-                            <UButton
-                                color="neutral"
-                                variant="outline"
-                                :label="t('core.common.cancel')"
-                                @click="showEditGroup = false"
-                            />
-                            <UButton
-                                :label="t('core.managed_accounts.save')"
-                                :loading="isMutating"
-                                :disabled="!editGroupName.trim()"
-                                @click="renameGroup"
-                            />
-                        </UiFormActions>
-                    </template>
-                </UCard>
-            </template>
-        </UModal>
+        <ManagedAccountsRenameModal
+            v-if="renamedAccount"
+            :title="t('core.managed_accounts.renameAccount')"
+            :label="t('core.managed_accounts.accountName')"
+            :name="renamedAccount.display_name ?? ''"
+            :save="renameAccount"
+            @close="renamedAccount = null"
+        />
     </div>
 </template>
 
