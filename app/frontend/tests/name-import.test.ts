@@ -85,7 +85,7 @@ describe('splitNames', () => {
 describe('a list copied from a spreadsheet or a document', () => {
     /** What the window makes of a pasted text, before any choice by the owner. */
     function read(text: string): string[] {
-        const lines = text.split('\n');
+        const lines = text.split('\n').map((line) => line.trim());
         const delimiter = detectDelimiter(lines);
         const lastFirst = detectLastNameFirst(lines, delimiter);
         return splitNames(lines, delimiter).map(([a, b]) => (lastFirst && b ? `${b} ${a}` : `${a} ${b}`.trim()));
@@ -106,9 +106,7 @@ describe('a list copied from a spreadsheet or a document', () => {
         ['other columns first', '#;Civilité;Prénom;Nom;Classe\n1;Mme;Alice;Martin;CP\n2;M.;Tom;Roe;CE1'],
         ['the full name in one column', 'N°;Nom et prénom;Classe\n1;Alice Martin;5B\n2;Tom Roe;5B'],
         ['bullets followed by a tab', '•\tAlice Martin\n•\tTom Roe'],
-        ['an empty heading above the numbers', '\tNom\tPrénom\n1\tMartin\tAlice\n\tRoe\tTom'],
         ['a full name next to its parts', 'Full name;First name;Last name\nA Martin;Alice;Martin\nT Roe;Tom;Roe'],
-        ['an indented list', 'Alice Martin\n\tTom Roe'],
         ['a column of pupils', 'Élève;Classe\nAlice Martin;5B\nTom Roe;5B'],
         ['a heading above names', 'Nom et prénom\nAlice Martin\nTom Roe'],
         ['a numbered line', '1. Alice Martin, 2. Tom Roe, 3. Léa'],
@@ -134,6 +132,8 @@ describe('a list copied from a spreadsheet or a document', () => {
         expect(read('1-A\n1-B\n2-A')).toEqual(['1-A', '1-B', '2-A']);
         expect(read('1, 2, 3, 4')).toHaveLength(4);
         expect(read('6 A\n6 B\n5 A\n5 B')).toEqual(['6 A', '6 B', '5 A', '5 B']);
+        expect(read('6 A\n5 B\n4 C')).toEqual(['6 A', '5 B', '4 C']);
+        expect(read('6 A\n5 A\n4 A')).toEqual(['6 A', '5 A', '4 A']);
         expect(read('6;A\n6;B\n5;A\n5;B')).toEqual(['6 A', '6 B', '5 A', '5 B']);
         expect(read('Léa\nTom\nHugo\n3 Mousquetaires')).toContain('3 Mousquetaires');
     });

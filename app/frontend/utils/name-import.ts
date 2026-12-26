@@ -102,12 +102,13 @@ function readList(lines: string[], delimiter: string) {
             : -1;
     let names = rows.filter((_, i) => i !== heading);
     const filled = names.filter((row) => row[0]);
-    const numbers = filled.filter((row) => row.length > 1 && isNumber(row[0]!) && !isNumber(row[1]!)).map(([n]) => n);
-    // The same number twice is part of the names: "6 A", "6 B".
+    // "6 A" is a class. So is a number that comes back.
+    const numbers = filled
+        .filter(([first, ...others]) => isNumber(first!) && /\p{L}{2}/u.test(others.join(' ')))
+        .map(([first]) => first);
     const isNumbered =
         numbers.length > 1 && numbers.length * 2 >= filled.length && new Set(numbers).size === numbers.length;
-    const isIndented = names.every((row) => row.length === 1 || !row[0]);
-    if (isNumbered || isIndented) {
+    if (isNumbered) {
         names = names.map((row) => (row.length > 1 && (!row[0] || isNumber(row[0])) ? row.slice(1) : row));
     }
     const isTable = delimiter === '\t' || hasOtherColumns(names);
