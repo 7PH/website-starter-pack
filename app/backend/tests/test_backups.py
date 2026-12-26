@@ -4,6 +4,7 @@
 import gzip
 import io
 import os
+import re
 import tarfile
 from unittest.mock import MagicMock
 
@@ -33,7 +34,7 @@ def dirs(tmp_path, monkeypatch):
 
     def fake_popen(*args, **kwargs):
         proc = MagicMock()
-        proc.stdout = io.BytesIO(b"-- dump")
+        proc.stdout = io.BytesIO(backups.DUMP_END)
         proc.wait.return_value = 0
         return proc
 
@@ -58,7 +59,7 @@ def _commands_run() -> list[str]:
 def _make_db_backup(backup_dir, stamp: str, mtime: int, media: bool = False) -> str:
     backup_dir.mkdir(exist_ok=True)
     name = f"db_backup_{stamp}_automatic.sql.gz"
-    (backup_dir / name).write_bytes(gzip.compress(b"db", mtime=0))
+    (backup_dir / name).write_bytes(gzip.compress(backups.DUMP_END, mtime=0))
     os.utime(backup_dir / name, (mtime, mtime))
     if media:
         (backup_dir / f"cms_media_{stamp}_automatic.tar").write_bytes(b"media")
@@ -119,40 +120,41 @@ class TestRestoreSafety:
             backups.restore_backup(name, RestoreRequest(confirm_filename=name), admin=ADMIN, session=MagicMock())
         assert "psql" not in _commands_run()
 
-    def test_restore_commits_only_after_the_whole_dump(self, tmp_path, monkeypatch):
-        dump = tmp_path / "db.sql.gz"
-        dump.write_bytes(gzip.compress(b"SELECT 1;\n"))
+    def _restore(self, monkeypatch, path, dump: bytes, returncode: int = 0) -> bytes:
+        """What psql receives."""
+        path.write_bytes(gzip.compress(dump))
         sent = []
         proc = MagicMock()
         proc.stdin.write.side_effect = sent.append
         proc.stdin.writelines.side_effect = sent.extend
-        proc.wait.return_value = 3
+        proc.wait.return_value = returncode
         monkeypatch.setattr(backups.subprocess, "Popen", MagicMock(return_value=proc))
+        backups.run_restore(path)
+        return b"".join(sent)
 
-        with pytest.raises(HTTPException) as exc:
-            backups.run_restore(dump)
+    def test_restore_commits_only_after_the_whole_dump(self, tmp_path, monkeypatch):
+        end = backups.DUMP_END + b"\n"
+        text = b"GRANT x\nSET transaction_timeout = 0;\n\\unrestrict abc\n" * 20
+        dump = b"\\restrict abc\nSET transaction_timeout = 0;\n" + b"--\n" * 30 + text + end
+        sent = self._restore(monkeypatch, tmp_path / "db.sql.gz", dump + b"\\unrestrict abc\n")
+        assert sent == backups.RESET_SQL + b"--\n" * 30 + text + end + b"\nCOMMIT;\n"
+        assert sent.startswith(b"BEGIN;")
 
-        assert "nothing was changed" in exc.value.detail
-        assert sent == [backups.RESET_SQL, b"SELECT 1;\n", b"COMMIT;\n"]
-        assert backups.RESET_SQL.startswith(b"BEGIN;")
+    def test_users_named_in_the_dump_are_created(self, tmp_path, monkeypatch):
+        dump = b'ALTER TABLE public.t OWNER TO prod;\nGRANT SELECT ON TABLE public.t TO "read-only";\n'
+        dump += b"REVOKE USAGE ON SCHEMA public FROM PUBLIC;\n" + backups.DUMP_END
+        sent = self._restore(monkeypatch, tmp_path / "db.sql.gz", dump)
+        assert re.findall(rb"CREATE ROLE ([^$]+)", sent) == [b'"read-only"', b"prod"]
 
-    def test_dump_is_adapted_outside_of_the_data_only(self):
-        data = [
-            b"COPY public.t (a) FROM stdin;\n",
-            b"SET transaction_timeout = 0;\n",
-            b"GRANT ALL ON TABLE public.t TO bob;\n",
-            b"\\.\n",
-        ]
-        grant = b"GRANT ALL ON TABLE public.t TO bob;\n"
-        lines = [b"\\restrict abc\n", b"SET transaction_timeout = 0;\n", *data, grant, b"SELECT 1;\n"]
+    def test_failed_restore_is_reported(self, tmp_path, monkeypatch):
+        with pytest.raises(HTTPException, match="Restore failed, nothing was changed"):
+            self._restore(monkeypatch, tmp_path / "db.sql.gz", backups.DUMP_END, returncode=3)
 
-        adapted = list(backups.adapt_dump(lines))
-
-        assert adapted[:4] == data
-        assert adapted[5] == grant
-        assert b"ON_ERROR_STOP off" in adapted[4]
-        assert b"ON_ERROR_STOP on" in adapted[6]
-        assert adapted[7:] == [b"SELECT 1;\n"]
+    @pytest.mark.parametrize("dump", [b"", b"CREATE TABLE t (id int);\n"])
+    def test_incomplete_dump_is_refused(self, tmp_path, monkeypatch, dump):
+        with pytest.raises(HTTPException, match="incomplete"):
+            self._restore(monkeypatch, tmp_path / "db.sql.gz", dump)
+        backups.subprocess.Popen.assert_not_called()
 
     def test_unsaved_current_media_aborts_restore(self, dirs, cms_on, monkeypatch):
         backup_dir, media_dir = dirs

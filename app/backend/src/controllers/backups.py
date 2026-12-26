@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+from collections import deque
 from collections.abc import Iterable, Iterator
 from datetime import datetime
 from pathlib import Path
@@ -223,45 +224,55 @@ RESET_SQL = (
     b"BEGIN; SET client_min_messages = warning; DROP SCHEMA public CASCADE; "
     b"CREATE SCHEMA public AUTHORIZATION pg_database_owner; GRANT USAGE ON SCHEMA public TO PUBLIC;\n"
 )
-OWNER_OR_GRANT_RE = re.compile(rb"^(ALTER .* OWNER TO|ALTER DEFAULT PRIVILEGES|GRANT|REVOKE) .*;$")
+DUMP_END = b"-- PostgreSQL database dump complete"
+OWNER_OR_GRANT_RE = re.compile(rb"^(ALTER .* OWNER TO|ALTER DEFAULT PRIVILEGES|GRANT|REVOKE) ")
+ROLE_RE = re.compile(rb' (?:TO|FROM|ROLE) ("[^"$]+"|[a-z_][a-z0-9_]*)')
 
 
-def adapt_dump(lines: Iterable[bytes]) -> Iterator[bytes]:
-    """Make a pg_dump restorable here, leaving the tables' data alone. db-restore.sh does the same.
+def create_roles_sql(roles: set[bytes]) -> bytes:
+    """The database users that own things or have rights in the backup may not exist here (eg a production backup).
+    Created without login."""
+    return b"".join(
+        b"DO $$ BEGIN EXECUTE $r$CREATE ROLE %s$r$; EXCEPTION WHEN OTHERS THEN NULL; END $$;\n" % role
+        for role in sorted(roles)
+    )
 
-    - Drops lines newer versions of pg_dump write, that an older psql or server refuses. Not needed to restore.
-    - Lets owners and grants fail: the users they name may not exist here (eg a production backup).
-    """
-    in_data = False
-    for line in lines:
-        if in_data or (line.startswith(b"COPY ") and line.rstrip().endswith(b" FROM stdin;")):
-            in_data = line.rstrip(b"\n") != b"\\."
-            yield line
-        elif line.startswith((b"\\restrict ", b"\\unrestrict ", b"SET transaction_timeout = ")):
+
+def without_version_lines(dump: Iterable[bytes]) -> Iterator[bytes]:
+    """Skip lines newer versions of pg_dump write around the dump, that an older psql or server refuses.
+    Not needed to restore."""
+    ended = False
+    for number, line in enumerate(dump):
+        ended = ended or line.startswith(DUMP_END)
+        if number < 30 and line.startswith((b"\\restrict ", b"SET transaction_timeout = ")):
             continue
-        elif OWNER_OR_GRANT_RE.match(line):
-            yield b"\\set ON_ERROR_ROLLBACK on\n\\set ON_ERROR_STOP off\n"
-            yield line
-            yield b"\\set ON_ERROR_ROLLBACK off\n\\set ON_ERROR_STOP on\n"
-        else:
-            yield line
+        if ended and line.startswith(b"\\unrestrict "):
+            continue
+        yield line
 
 
+# db-restore.sh does the same.
 def run_restore(filepath: Path) -> None:
     """Replace the public schema with a gzipped backup.
 
     In one transaction, committed only once the whole file went through: on an error or an interruption, the current data stays.
     """
     env, db_host, db_user, db_name = _pg_env()
-    # Read the whole dump first: a cut file would restore up to the cut and pass for a success.
+    # Read the whole dump first: a cut or empty file would restore what it holds and pass for a success.
+    roles: set[bytes] = set()
+    last_lines: deque[bytes] = deque(maxlen=20)
     try:
         with gzip.open(filepath, "rb") as src:
-            while src.read(1024 * 1024):
-                pass
+            for line in src:
+                last_lines.append(line)
+                if OWNER_OR_GRANT_RE.match(line):
+                    roles.update(ROLE_RE.findall(line))
+        if not any(line.startswith(DUMP_END) for line in last_lines):
+            raise EOFError("the end of the dump is missing")
     except (OSError, EOFError) as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Backup file unreadable: {e}",
+            detail=f"Backup file incomplete or unreadable, nothing was changed: {e}",
         ) from e
 
     with gzip.open(filepath, "rb") as src, tempfile.TemporaryFile() as errfile:
@@ -274,9 +285,9 @@ def run_restore(filepath: Path) -> None:
         )
         # psql stops reading at the first error, which is in stderr
         with contextlib.suppress(BrokenPipeError):
-            proc.stdin.write(RESET_SQL)
-            proc.stdin.writelines(adapt_dump(src))
-            proc.stdin.write(b"COMMIT;\n")
+            proc.stdin.write(RESET_SQL + create_roles_sql(roles))
+            proc.stdin.writelines(without_version_lines(src))
+            proc.stdin.write(b"\nCOMMIT;\n")
         with contextlib.suppress(BrokenPipeError):
             proc.stdin.close()
         returncode = proc.wait()
