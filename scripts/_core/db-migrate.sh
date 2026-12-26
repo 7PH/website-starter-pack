@@ -41,5 +41,9 @@ if [ -z "$DB_CONTAINER" ]; then
 fi
 
 print_info "Running migration: $MIGRATION_FILE"
-docker exec -i "$DB_CONTAINER" sh -c "PGPASSWORD=$APP_DB_PASSWORD psql -U $APP_DB_USER -d $APP_DB_NAME" < "$MIGRATION_FILE"
+# Without ON_ERROR_STOP, psql skips the statements that fail and exits with 0
+if ! docker exec -i "$DB_CONTAINER" sh -c "PGPASSWORD=$APP_DB_PASSWORD psql -v ON_ERROR_STOP=1 -U $APP_DB_USER -d $APP_DB_NAME" < "$MIGRATION_FILE"; then
+  print_error "Migration failed: $MIGRATION_FILE (the statements before the error may be applied)"
+  exit 1
+fi
 print_success "Migration completed: $MIGRATION_FILE"

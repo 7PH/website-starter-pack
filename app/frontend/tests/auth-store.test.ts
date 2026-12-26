@@ -56,6 +56,15 @@ describe('"open as" session', () => {
         expect(stash()).toBeNull();
     });
 
+    it('keeps the owner when a double tap opens a second one', () => {
+        const auth = openAs();
+        auth.startOpenAs(token('managed-2', 1));
+
+        auth.stopOpenAs();
+
+        expect(auth.token?.access_token).toBe('owner');
+    });
+
     it('forgets the owner once someone signs in', () => {
         const auth = openAs();
         auth.saveUserToken(token('visitor'));

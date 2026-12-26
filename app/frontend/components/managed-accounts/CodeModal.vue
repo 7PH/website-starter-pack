@@ -20,6 +20,12 @@ const qrCode = computed(() => `data:image/svg+xml,${encodeURIComponent(renderSVG
 
 const canShare = import.meta.client && 'share' in navigator;
 
+// Not on the close button: a second Enter in the window before this one would close it before the code is read.
+function focusWindow(event: Event) {
+    event.preventDefault();
+    (event.target as HTMLElement).focus();
+}
+
 async function share() {
     try {
         await navigator.share({ text: message.value });
@@ -40,7 +46,7 @@ async function copy() {
 </script>
 
 <template>
-    <UModal v-model:open="isOpen">
+    <UModal v-model:open="isOpen" :content="{ onOpenAutoFocus: focusWindow }">
         <template #content>
             <UCard>
                 <template #header>

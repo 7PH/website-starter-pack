@@ -292,6 +292,8 @@ def update_me(
     Email changes are handled separately via POST /users/me/email-changes.
     """
     user = get_user_or_404(session, current_user.id)
+    # Locked until the commit, or two saves at once would each write back custom_data without the other's fields.
+    session.refresh(user, with_for_update=True)
 
     if REAL_NAMES_ENABLED and user_change_info.first_name is not None:
         user.first_name = user_change_info.first_name
@@ -311,7 +313,7 @@ def update_me(
         user.username = user_change_info.username
 
     if user_change_info.custom_data is not None:
-        incoming = user_change_info.custom_data.model_dump(exclude_none=True)
+        incoming = user_change_info.custom_data.model_dump(exclude_unset=True, exclude_none=True)
         merged = {**(user.custom_data or {}), **incoming}
         # mode="json" so stored ISO-string datetimes (e.g. last_seen_at) stay
         # JSON-serializable for the JSONB write instead of becoming datetime objects.

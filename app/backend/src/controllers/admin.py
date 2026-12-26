@@ -182,6 +182,8 @@ def update_user_by_admin(
 ):
     """Update a user (admin only)."""
     user = get_user_or_404(session, user_id)
+    # Locked until the commit, or a save by the user at the same time would lose its custom_data fields.
+    session.refresh(user, with_for_update=True)
 
     changes: dict[str, Any] = {}
     was_admin = user.is_admin
@@ -215,7 +217,7 @@ def update_user_by_admin(
         user.email_confirmed = False
 
     if user_update.custom_data is not None:
-        incoming = user_update.custom_data.model_dump(exclude_none=True)
+        incoming = user_update.custom_data.model_dump(exclude_unset=True, exclude_none=True)
         merged = {**(user.custom_data or {}), **incoming}
         # mode="json" so stored ISO-string datetimes (e.g. last_seen_at) stay
         # JSON-serializable for the JSONB write instead of becoming datetime objects.

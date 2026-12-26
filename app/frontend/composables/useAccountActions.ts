@@ -228,7 +228,7 @@ export function useAccountActions() {
     async function updateProfile(
         firstName: string,
         lastName: string,
-        customData?: UserCustomData,
+        customData?: Partial<UserCustomData>,
         username?: string,
     ): Promise<boolean> {
         return withToast(

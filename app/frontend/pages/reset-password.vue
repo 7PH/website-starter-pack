@@ -6,6 +6,7 @@
  */
 
 const modal = useModalStore();
+const route = useRoute();
 const router = useRouter();
 const { t } = useI18n();
 
@@ -30,6 +31,16 @@ onMounted(() => {
         status.value = 'no-token';
     }
 });
+// Another link opened in the same tab only changes the hash. Closed first, so the window starts over with the new token.
+watch(
+    () => route.hash,
+    async () => {
+        if (!getToken()) return;
+        modal.close('auth');
+        await nextTick();
+        openAuthModal('reset-password');
+    },
+);
 </script>
 
 <template>

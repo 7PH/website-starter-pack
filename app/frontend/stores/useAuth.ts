@@ -128,7 +128,8 @@ export const useAuth = defineStore('auth', {
          * token, then swapping in the freshly-minted managed-account token.
          */
         startOpenAs(newToken: UserTokenUpdate): void {
-            if (this.token && !import.meta.server) {
+            // Already in an "open as" session (eg a double tap): the stash holds the owner, keep it
+            if (this.token && !this.isOpenAsManagedAccount && !import.meta.server) {
                 localStorage.setItem(STORAGE_OPEN_AS_PREVIOUS_KEY, JSON.stringify(this.token));
             }
             this.saveUserToken(newToken);
