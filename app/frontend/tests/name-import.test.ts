@@ -129,6 +129,15 @@ describe('a list copied from a spreadsheet or a document', () => {
         expect(leftOutFields(lines, detectDelimiter(lines))).toEqual([title]);
     });
 
+    it.each([
+        ['Martin;Alice\nRoe;Tom\nNom;Prénom\nPoe;Hugo', 3],
+        ['Alice Martin\nTom Roe\nName\nHugo Poe', 3],
+        ['Alice, Martin\nFirst name, Last name', 1],
+    ])('keeps the names above headings: %s', (text, count) => {
+        expect(read(text)).toHaveLength(count);
+        expect(read(text)[0]!.toLowerCase()).toContain('alice');
+    });
+
     it('keeps the first line of a list without headings', () => {
         expect(read('Second year\nAlice Martin')).toEqual(['Second year', 'Alice Martin']);
     });

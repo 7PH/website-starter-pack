@@ -68,8 +68,14 @@ function nameColumns(row: string[]): number[] | null {
 }
 
 /**
- * The fields of each line of a pasted list, without the headings and what is above them (a title), the list marks and a
- * first column of numbers.
+ * How many lines of title the list starts with: one right above the headings ("Second year", then "Name;Class").
+ * More could be names, with the headings of a second list under them.
+ */
+const titleLines = (headings: number, lines: string[]) => (headings === 1 && lines.length > 2 ? 1 : 0);
+
+/**
+ * The fields of each line of a pasted list, without the headings, a title above them, the list marks and a first
+ * column of numbers.
  */
 function readList(lines: string[], delimiter: string) {
     const rows = lines.map((line) => {
@@ -84,7 +90,8 @@ function readList(lines: string[], delimiter: string) {
     if (headings >= 0) {
         const header = rows[headings]!;
         const [a, b] = nameColumns(header) as [number, number?];
-        const others = rows.slice(headings + 1);
+        const title = titleLines(headings, lines);
+        const others = rows.filter((_, i) => i !== headings && i >= title);
         return {
             isTable: true,
             lastNameFirst: b === undefined ? undefined : isHeading(header[b]!, FIRST_NAME),
@@ -95,7 +102,7 @@ function readList(lines: string[], delimiter: string) {
                 return isHeading(header[a]!, FIRST_NAME) ? [row[a] ?? '', ''] : [row[a] ?? ''];
             }),
             leftOut: [
-                ...lines.slice(0, headings),
+                ...lines.slice(0, title),
                 ...others.flatMap((row) =>
                     row.length > 1 ? row.filter((field, i) => i !== a && i !== b && !(i === 0 && isNumber(field))) : [],
                 ),
@@ -106,7 +113,8 @@ function readList(lines: string[], delimiter: string) {
         rows.length > 1
             ? rows.findIndex((row) => isHeading(row.join(' '), `(?:(?:${OTHER} )*${NAME}(?: ${OTHER})*)(?: ${NAME})*`))
             : -1;
-    let names = rows.slice(heading + 1);
+    const title = titleLines(heading, lines);
+    let names = rows.filter((_, i) => i !== heading && i >= title);
     const filled = names.filter((row) => row[0]);
     // "6 A" is a class. So is a number that comes back.
     const numbers = filled
@@ -123,11 +131,11 @@ function readList(lines: string[], delimiter: string) {
         isTable,
         lastNameFirst: undefined,
         rows: names,
-        leftOut: [...lines.slice(0, Math.max(0, heading)), ...others],
+        leftOut: [...lines.slice(0, title), ...others],
     };
 }
 
-/** What `splitNames` leaves out, to show it before importing: the lines above the headings and the other columns. */
+/** What `splitNames` leaves out, to show it before importing: the title and the other columns. */
 export function leftOutFields(lines: string[], delimiter: string): string[] {
     return [...new Set(readList(lines, delimiter).leftOut.filter(Boolean))];
 }
