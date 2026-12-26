@@ -5,6 +5,7 @@ import DefaultAccountName from '~/components/managed-accounts/AccountName.vue';
 
 definePageMeta({
     middleware: ['managed-accounts-enabled', 'auth'],
+    auth: true,
 });
 
 const { t, locale } = useI18n();

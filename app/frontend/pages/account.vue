@@ -52,8 +52,11 @@ function onTabChange(key: string | number) {
     activeTabId.value = String(key);
 }
 
+// One under the other on a phone: side by side the last ones are off-screen, and nothing shows that the list scrolls.
+const isPhone = useMediaQuery('(max-width: 639px)');
+
 const tabsEl = useTemplateRef<{ $el: HTMLElement }>('tabsEl');
-// On a phone the tab list scrolls sideways: a link to ?tab=billing must not leave that tab off-screen.
+// With many tabs the list scrolls sideways: a link to ?tab=billing must not leave that tab off-screen.
 watch(
     [tabsEl, activeTabId],
     () =>
@@ -93,8 +96,9 @@ onMounted(() => {
                 :items="tabItems"
                 :model-value="activeTabId"
                 :content="false"
+                :orientation="isPhone ? 'vertical' : 'horizontal'"
                 class="mb-6"
-                :ui="{ list: 'overflow-x-auto', trigger: 'grow-0 shrink-0' }"
+                :ui="{ list: 'overflow-x-auto max-sm:w-full', trigger: 'grow-0 shrink-0 max-sm:justify-start' }"
                 @update:model-value="onTabChange"
             />
 

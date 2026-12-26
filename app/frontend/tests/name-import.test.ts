@@ -118,6 +118,21 @@ describe('a list copied from a spreadsheet or a document', () => {
         expect(read(text)).toHaveLength(text.includes('3. Léa') ? 3 : 2);
     });
 
+    it.each([
+        ['Second year - Wednesday 5pm\nFirst name, Last name\nAlice, Martin\nTom, Roe', 'Second year - Wednesday 5pm'],
+        ['Classe 5B, 2026\nNom, Prénom\nMartin, Alice\nRoe, Tom', 'Classe 5B, 2026'],
+        ['Classe 5B\nNom et prénom\nAlice Martin\nTom Roe', 'Classe 5B'],
+    ])('leaves out a title above the headings, and says so', (text, title) => {
+        const lines = text.split('\n');
+        expect(read(text)).toHaveLength(2);
+        expect(read(text)[0]!.toLowerCase()).toContain('martin');
+        expect(leftOutFields(lines, detectDelimiter(lines))).toEqual([title]);
+    });
+
+    it('keeps the first line of a list without headings', () => {
+        expect(read('Second year\nAlice Martin')).toEqual(['Second year', 'Alice Martin']);
+    });
+
     it('reads both separators on one line', () => {
         expect(read('Léa ; Tom; Hugo, Jean-Baptiste')).toEqual(['Léa', 'Tom', 'Hugo', 'Jean-Baptiste']);
         expect(read('DOE, Anna\nROE, Joan\nLéa; Tom; Max')).toEqual(['Anna DOE', 'Joan ROE', 'Léa', 'Tom', 'Max']);
