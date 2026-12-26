@@ -37,8 +37,7 @@ def dirs(tmp_path, monkeypatch):
         proc.wait.return_value = 0
         return proc
 
-    monkeypatch.setattr(backups.subprocess, "Popen", fake_popen)
-    monkeypatch.setattr(backups.subprocess, "run", MagicMock(return_value=MagicMock(returncode=0)))
+    monkeypatch.setattr(backups.subprocess, "Popen", MagicMock(side_effect=fake_popen))
     return backup_dir, media_dir
 
 
@@ -50,6 +49,10 @@ def cms_on(monkeypatch):
 @pytest.fixture
 def cms_off(monkeypatch):
     monkeypatch.setattr(backups, "CMS_ENABLED", False)
+
+
+def _commands_run() -> list[str]:
+    return [call.args[0][0] for call in backups.subprocess.Popen.call_args_list]
 
 
 def _make_db_backup(backup_dir, stamp: str, mtime: int, media: bool = False) -> str:
@@ -114,7 +117,25 @@ class TestRestoreSafety:
         (backup_dir / name).write_bytes(b"not gzip")
         with pytest.raises(HTTPException):
             backups.restore_backup(name, RestoreRequest(confirm_filename=name), admin=ADMIN)
-        backups.subprocess.run.assert_not_called()
+        assert "psql" not in _commands_run()
+
+    def test_restore_is_one_transaction_that_reports_errors(self, tmp_path, monkeypatch):
+        dump = tmp_path / "db.sql.gz"
+        dump.write_bytes(gzip.compress(b"\\restrict abc\nSET transaction_timeout = 0;\nSELECT 1;\n\\unrestrict abc\n"))
+        sent = []
+        proc = MagicMock()
+        proc.stdin.write.side_effect = sent.append
+        proc.stdin.writelines.side_effect = sent.extend
+        proc.wait.return_value = 3
+        popen = MagicMock(return_value=proc)
+        monkeypatch.setattr(backups.subprocess, "Popen", popen)
+
+        with pytest.raises(HTTPException) as exc:
+            backups.run_restore(dump)
+
+        assert "nothing was changed" in exc.value.detail
+        assert sent == [backups.RESET_SQL, b"SELECT 1;\n"]
+        assert {"ON_ERROR_STOP=1", "--single-transaction"} <= set(popen.call_args.args[0])
 
     def test_unsaved_current_media_aborts_restore(self, dirs, cms_on, monkeypatch):
         backup_dir, media_dir = dirs
@@ -122,7 +143,7 @@ class TestRestoreSafety:
         monkeypatch.setattr(backups, "backup_media", MagicMock())  # writes nothing, like a full disk
         with pytest.raises(HTTPException):
             backups.restore_backup(name, RestoreRequest(confirm_filename=name), admin=ADMIN)
-        backups.subprocess.run.assert_not_called()
+        assert "psql" not in _commands_run()
         assert (media_dir / "media" / "1" / "480.webp").read_bytes() == b"photo"
 
     def test_corrupt_media_archive_aborts_before_db(self, dirs, cms_on):
@@ -130,7 +151,7 @@ class TestRestoreSafety:
         name = _make_db_backup(backup_dir, "2026-01-01_04-00-00", 1000, media=True)  # archive is not a tar
         with pytest.raises(HTTPException):
             backups.restore_backup(name, RestoreRequest(confirm_filename=name), admin=ADMIN)
-        backups.subprocess.run.assert_not_called()
+        assert "psql" not in _commands_run()
         assert [p.name for p in media_dir.parent.iterdir()] == ["cms"]
 
 

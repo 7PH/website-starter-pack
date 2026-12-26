@@ -619,7 +619,8 @@
                 "importFailed": "Impossible d'importer les comptes.",
                 "importEmpty": "Collez des noms ci-dessus pour prévisualiser.",
                 "existing": "Déjà dans le groupe",
-                "repeated": "En double"
+                "repeated": "En double",
+                "leftOut": "Seules les deux premières colonnes sont lues. Laissé de côté : {fields}. Si ce sont des noms, mettez un nom par ligne."
             },
             "switchWarning": "Vous êtes connecté en tant que {name}. Vous connecter ici vous déconnectera de ce compte, dans tous vos onglets.",
             "switchContinue": "Continuer",

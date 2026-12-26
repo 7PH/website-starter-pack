@@ -4,6 +4,7 @@
 Backup controller for database backup management.
 """
 
+import contextlib
 import gzip
 import os
 import re
@@ -214,10 +215,20 @@ def validate_backup_filename(filename: str, allow_media: bool = False) -> Path:
     return filepath
 
 
+# The whole schema goes, not only its tables: a type or a sequence left behind would make the restore fail.
+RESET_SQL = (
+    b"SET client_min_messages = warning; DROP SCHEMA public CASCADE; "
+    b"CREATE SCHEMA public AUTHORIZATION pg_database_owner; "
+    b"GRANT USAGE ON SCHEMA public TO PUBLIC;\n"
+)
+# Lines newer versions of pg_dump write, that an older psql or server refuses. Not needed to restore.
+SKIPPED_DUMP_LINES = (b"\\restrict ", b"\\unrestrict ", b"SET transaction_timeout = ")
+
+
 def run_restore(filepath: Path) -> None:
-    """Drop all public tables and restore from a gzipped backup."""
+    """Replace the public schema with a gzipped backup, in one transaction: if anything fails, the current data stays."""
     env, db_host, db_user, db_name = _pg_env()
-    # Read the whole dump before dropping anything: a missing or corrupt file must not leave an empty DB.
+    # Read the whole dump first: a cut file would restore up to the cut and pass for a success.
     try:
         with gzip.open(filepath, "rb") as src:
             while src.read(1024 * 1024):
@@ -228,41 +239,28 @@ def run_restore(filepath: Path) -> None:
             detail=f"Backup file unreadable: {e}",
         ) from e
 
-    drop_sql = (
-        "DO $$ DECLARE r RECORD; BEGIN "
-        "FOR r IN (SELECT tablename FROM pg_tables WHERE schemaname = 'public') LOOP "
-        "EXECUTE 'DROP TABLE IF EXISTS ' || quote_ident(r.tablename) || ' CASCADE'; "
-        "END LOOP; END $$;"
-    )
-    result = subprocess.run(
-        ["psql", "-h", db_host, "-U", db_user, "-d", db_name, "-c", drop_sql],
-        capture_output=True,
-        text=True,
-        env=env,
-    )
-    if result.returncode != 0:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to drop tables: {result.stderr}",
-        )
-
+    command = ["psql", "-q", "-v", "ON_ERROR_STOP=1", "--single-transaction", "-f", "-"]
     with gzip.open(filepath, "rb") as src, tempfile.TemporaryFile() as errfile:
         proc = subprocess.Popen(
-            ["psql", "-h", db_host, "-U", db_user, "-d", db_name],
+            [*command, "-h", db_host, "-U", db_user, "-d", db_name],
             stdin=subprocess.PIPE,
             stdout=subprocess.DEVNULL,
             stderr=errfile,
             env=env,
         )
-        shutil.copyfileobj(src, proc.stdin)
-        proc.stdin.close()
+        # psql stops reading at the first error, which is in stderr
+        with contextlib.suppress(BrokenPipeError):
+            proc.stdin.write(RESET_SQL)
+            proc.stdin.writelines(line for line in src if not line.startswith(SKIPPED_DUMP_LINES))
+        with contextlib.suppress(BrokenPipeError):
+            proc.stdin.close()
         returncode = proc.wait()
         errfile.seek(0)
         stderr = errfile.read().decode(errors="replace")
     if returncode != 0:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Restore failed: {stderr}",
+            detail=f"Restore failed, nothing was changed: {stderr}",
         )
 
 

@@ -98,14 +98,16 @@ interface PreviewRow {
     display_name: string;
 }
 
-const preview = computed<PreviewRow[]>(() => {
-    if (!csvText.value.trim()) return [];
-    const delim = selectedDelimiter.value;
-    const lines = csvText.value
+const lines = computed(() =>
+    csvText.value
         .split('\n')
         .map((line) => line.trim())
-        .filter(Boolean);
-    return splitNames(lines, delim)
+        .filter(Boolean),
+);
+const leftOut = computed(() => leftOutFields(lines.value, selectedDelimiter.value));
+
+const preview = computed<PreviewRow[]>(() => {
+    return splitNames(lines.value, selectedDelimiter.value)
         .map(([first, last]) => {
             if (lastNameFirst.value && last) [first, last] = [last, first];
             // Normalize: title-case first, last name like signup does (capitals unless the app turned that off).
@@ -195,6 +197,14 @@ async function submit() {
                             @update:model-value="userOverrodeOrder = true"
                         />
                     </div>
+
+                    <p v-if="leftOut.length" class="text-sm text-amber-700 dark:text-amber-400">
+                        {{
+                            t('core.managed_accounts.import.leftOut', {
+                                fields: leftOut.slice(0, 5).join(', ') + (leftOut.length > 5 ? '…' : ''),
+                            })
+                        }}
+                    </p>
 
                     <div v-if="preview.length > 0" class="preview-table">
                         <table>
