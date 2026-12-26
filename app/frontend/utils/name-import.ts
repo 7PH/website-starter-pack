@@ -67,7 +67,10 @@ function nameColumns(row: string[]): number[] | null {
     return person >= 0 && row.some((field) => field && !isHeading(field, PERSON)) ? [person] : null;
 }
 
-/** The fields of each line of a pasted list, without the headings, the list marks and a first column of numbers. */
+/**
+ * The fields of each line of a pasted list, without the headings and what is above them (a title), the list marks and a
+ * first column of numbers.
+ */
 function readList(lines: string[], delimiter: string) {
     const rows = lines.map((line) => {
         if (delimiter === ' ') return withoutMarker(line).split(/\s+/);
@@ -81,26 +84,29 @@ function readList(lines: string[], delimiter: string) {
     if (headings >= 0) {
         const header = rows[headings]!;
         const [a, b] = nameColumns(header) as [number, number?];
-        const others = rows.filter((_, i) => i !== headings);
+        const others = rows.slice(headings + 1);
         return {
             isTable: true,
             lastNameFirst: b === undefined ? undefined : isHeading(header[b]!, FIRST_NAME),
-            // A line with one field is a title or a name without its other fields: kept, to be seen in the preview.
+            // A line with one field may be a name without its other fields: kept, to be seen in the preview.
             rows: others.map((row) => {
                 if (row.length === 1) return row;
                 if (b !== undefined) return [row[a] ?? '', row[b] ?? ''];
                 return isHeading(header[a]!, FIRST_NAME) ? [row[a] ?? '', ''] : [row[a] ?? ''];
             }),
-            leftOut: others.flatMap((row) =>
-                row.length > 1 ? row.filter((field, i) => i !== a && i !== b && !(i === 0 && isNumber(field))) : [],
-            ),
+            leftOut: [
+                ...lines.slice(0, headings),
+                ...others.flatMap((row) =>
+                    row.length > 1 ? row.filter((field, i) => i !== a && i !== b && !(i === 0 && isNumber(field))) : [],
+                ),
+            ],
         };
     }
     const heading =
         rows.length > 1
             ? rows.findIndex((row) => isHeading(row.join(' '), `(?:(?:${OTHER} )*${NAME}(?: ${OTHER})*)(?: ${NAME})*`))
             : -1;
-    let names = rows.filter((_, i) => i !== heading);
+    let names = rows.slice(heading + 1);
     const filled = names.filter((row) => row[0]);
     // "6 A" is a class. So is a number that comes back.
     const numbers = filled
@@ -112,14 +118,18 @@ function readList(lines: string[], delimiter: string) {
         names = names.map((row) => (row.length > 1 && (!row[0] || isNumber(row[0])) ? row.slice(1) : row));
     }
     const isTable = delimiter === '\t' || hasOtherColumns(names);
-    return { isTable, lastNameFirst: undefined, rows: names, leftOut: names.flatMap((row) => row.slice(2)) };
+    const others = isTable && delimiter !== ' ' ? names.flatMap((row) => row.slice(2)) : [];
+    return {
+        isTable,
+        lastNameFirst: undefined,
+        rows: names,
+        leftOut: [...lines.slice(0, Math.max(0, heading)), ...others],
+    };
 }
 
-/** What `splitNames` leaves out of a list read as columns, to show it before importing. */
+/** What `splitNames` leaves out, to show it before importing: the lines above the headings and the other columns. */
 export function leftOutFields(lines: string[], delimiter: string): string[] {
-    const { isTable, leftOut } = readList(lines, delimiter);
-    if (delimiter === ' ' || !isTable) return [];
-    return [...new Set(leftOut.filter(Boolean))];
+    return [...new Set(readList(lines, delimiter).leftOut.filter(Boolean))];
 }
 
 /** The names on a line that isn't from a table: one, or several as in "Anna, Paul, Joan". */

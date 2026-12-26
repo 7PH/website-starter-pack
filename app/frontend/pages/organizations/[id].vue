@@ -3,6 +3,7 @@
 <script lang="ts" setup>
 definePageMeta({
     middleware: ['auth'],
+    auth: true,
 });
 
 const { t } = useI18n();
