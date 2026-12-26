@@ -98,7 +98,7 @@ function formFromUser(u: AdminUserRead) {
         username: u.username ?? '',
         email: u.email ?? '',
         is_premium: u.is_premium ?? false,
-        custom_data: (u.custom_data ?? {}) as UserCustomData,
+        custom_data: copyCustomData<UserCustomData>(u.custom_data),
     };
 }
 
@@ -113,7 +113,10 @@ watch(
 async function saveChanges() {
     isSaving.value = true;
     try {
-        await api.put(`/admin/users/${userId.value}`, form.value);
+        await api.put(`/admin/users/${userId.value}`, {
+            ...form.value,
+            custom_data: changedCustomData(form.value.custom_data, user.value?.custom_data),
+        });
         showSuccess('User updated', 'Changes saved successfully');
         isEditing.value = false;
         refreshUser();

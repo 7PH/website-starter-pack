@@ -30,6 +30,8 @@ const newAccountName = ref('');
 const newAccountError = ref('');
 const editGroupName = ref('');
 const isMutating = ref(false);
+// The account an action is running on. One at a time.
+const busyId = ref<number | null>(null);
 // The account whose code is shown
 const codeAccount = ref<ManagedAccountRead | null>(null);
 
@@ -105,7 +107,8 @@ async function loadAll() {
         accounts.value = accs;
         if (group.value) editGroupName.value = group.value.name;
     } catch (error) {
-        showError(error, 'core.managed_accounts.loadFailed');
+        // Without a group, the page itself shows the error.
+        if (group.value) showError(error, 'core.managed_accounts.loadFailed');
     } finally {
         isLoading.value = false;
     }
@@ -209,7 +212,7 @@ async function deleteGroup() {
 
 async function addAccount() {
     const display_name = newAccountName.value.trim();
-    if (!display_name) return;
+    if (!display_name || isMutating.value) return;
     if (accounts.value.some((a) => nameKey(a.display_name ?? '') === nameKey(display_name))) {
         newAccountError.value = t('core.managed_accounts.nameTaken', { name: display_name });
         return;
@@ -239,22 +242,28 @@ async function reissueCode(account: ManagedAccountRead) {
         cancelText: t('core.common.cancel'),
     });
     if (!confirmed) return;
+    busyId.value = account.id;
     try {
         const updated = await composable.reissueCode(account.id);
         accounts.value = accounts.value.map((a) => (a.id === updated.id ? updated : a));
         codeAccount.value = updated;
     } catch (error) {
         showError(error, 'core.managed_accounts.codeReissueFailed');
+    } finally {
+        busyId.value = null;
     }
 }
 
 async function moveAccount(account: ManagedAccountRead, destinationId: number) {
+    busyId.value = account.id;
     try {
         await composable.updateAccount(account.id, { managed_account_group_id: destinationId });
         accounts.value = accounts.value.filter((a) => a.id !== account.id);
         showSuccess(t('core.managed_accounts.accountMoved'));
     } catch (error) {
         showError(error, 'core.managed_accounts.accountMoveFailed');
+    } finally {
+        busyId.value = null;
     }
 }
 
@@ -269,16 +278,20 @@ async function deleteAccount(account: ManagedAccountRead) {
         cancelText: t('core.common.cancel'),
     });
     if (!confirmed) return;
+    busyId.value = account.id;
     try {
         await composable.deleteAccount(account.id);
         accounts.value = accounts.value.filter((a) => a.id !== account.id);
         showSuccess(t('core.managed_accounts.accountDeleted'));
     } catch (error) {
         showError(error, 'core.managed_accounts.accountDeleteFailed');
+    } finally {
+        busyId.value = null;
     }
 }
 
 async function openAs(account: ManagedAccountRead) {
+    busyId.value = account.id;
     try {
         const token = await composable.openAsAccount(account.id);
         // startOpenAs stashes the owner's token so the impersonation banner
@@ -287,6 +300,8 @@ async function openAs(account: ManagedAccountRead) {
         await router.push('/');
     } catch (error) {
         showError(error, 'core.managed_accounts.openAsFailed');
+    } finally {
+        busyId.value = null;
     }
 }
 </script>
@@ -392,6 +407,8 @@ async function openAs(account: ManagedAccountRead) {
                                         variant="ghost"
                                         icon="i-lucide-log-in"
                                         size="sm"
+                                        :loading="busyId === acc(row).id"
+                                        :disabled="busyId !== null"
                                         @click="openAs(acc(row))"
                                     >
                                         {{ t('core.managed_accounts.openAs') }}
@@ -402,6 +419,7 @@ async function openAs(account: ManagedAccountRead) {
                                             variant="ghost"
                                             icon="i-lucide-more-vertical"
                                             size="sm"
+                                            :disabled="busyId !== null"
                                             :aria-label="t('core.common.actions')"
                                         />
                                     </UDropdownMenu>
@@ -411,6 +429,8 @@ async function openAs(account: ManagedAccountRead) {
                     </UCard>
                 </section>
             </template>
+
+            <ErrorBoundary v-else :error="t('core.managed_accounts.loadFailed')" @retry="loadAll" />
         </div>
 
         <ManagedAccountsBulkImportModal

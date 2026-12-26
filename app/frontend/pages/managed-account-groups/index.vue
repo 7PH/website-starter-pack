@@ -10,30 +10,38 @@ usePageTitle(() => t('core.managed_accounts.title'));
 const { showError, showSuccess } = useToastHelpers();
 const composable = useManagedAccountGroup();
 const modal = useModalStore();
+const auth = useAuth();
 const { copyShareLink: copyShare } = useShareLink();
 
 const groups = ref<ManagedAccountGroupRead[]>([]);
 const isLoading = ref(true);
+const loadFailed = ref(false);
 const isCreating = ref(false);
 const showCreateModal = ref(false);
 const newGroupName = ref('');
 
 async function refresh() {
     isLoading.value = true;
+    loadFailed.value = false;
     try {
         groups.value = await composable.listGroups();
-    } catch (error) {
-        showError(error, 'core.managed_accounts.loadFailed');
+    } catch {
+        loadFailed.value = true;
     } finally {
         isLoading.value = false;
     }
 }
 
 onMounted(refresh);
+// Leaving "Sign in as" from this page keeps it mounted.
+watch(
+    () => auth.user?.id,
+    (id) => id && refresh(),
+);
 
 async function handleCreate() {
     const name = newGroupName.value.trim();
-    if (!name) return;
+    if (!name || isCreating.value) return;
     isCreating.value = true;
     try {
         const created = await composable.createGroup({ name });
@@ -83,6 +91,8 @@ async function copyShareLink(group: ManagedAccountGroupRead) {
             <div v-if="isLoading" class="py-8 text-center">
                 <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin" />
             </div>
+
+            <ErrorBoundary v-else-if="loadFailed" :error="t('core.managed_accounts.loadFailed')" @retry="refresh" />
 
             <EmptyState
                 v-else-if="!groups.length"

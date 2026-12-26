@@ -154,6 +154,7 @@ app/backend/tests/test_user_display.py
 app/backend/tests/test_username.py
 app/backend/tests/test_conversation_reply_email.py
 app/backend/tests/test_custom_data_privesc.py
+app/backend/tests/test_custom_data_save.py
 app/backend/tests/test_soft_delete_user.py
 app/backend/tests/test_cms_pages.py
 app/backend/tests/test_validation_error.py
@@ -246,6 +247,7 @@ app/frontend/utils/redirect.ts
 app/frontend/utils/countries.ts
 app/frontend/utils/organization-link.ts
 app/frontend/utils/name-import.ts
+app/frontend/utils/custom-data.ts
 app/frontend/utils/full-code.ts
 app/frontend/utils/markdown.ts
 app/frontend/utils/cms.ts
@@ -420,6 +422,7 @@ app/frontend/tests/name-import.test.ts
 app/frontend/tests/code-sign-in.test.ts
 app/frontend/tests/full-code.test.ts
 app/frontend/tests/headers.test.ts
+app/frontend/tests/custom-data.test.ts
 
 # Traefik
 services/traefik/*.core.yml

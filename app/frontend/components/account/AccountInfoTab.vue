@@ -23,7 +23,7 @@ const profileForm = reactive({
     firstName: auth.user?.first_name || '',
     lastName: auth.user?.last_name || '',
     username: auth.user?.username || '',
-    customData: (auth.user?.custom_data ?? {}) as UserCustomData,
+    customData: copyCustomData<UserCustomData>(auth.user?.custom_data),
 });
 
 // The token's copy goes stale once the user verifies from the email link, so read the live value.
@@ -57,7 +57,7 @@ watch(
             profileForm.firstName = user.first_name ?? '';
             profileForm.lastName = user.last_name ?? '';
             profileForm.username = user.username ?? '';
-            profileForm.customData = (user.custom_data ?? {}) as UserCustomData;
+            profileForm.customData = copyCustomData<UserCustomData>(user.custom_data);
         }
     },
     { immediate: true },
@@ -103,7 +103,7 @@ async function handleProfileSave() {
     await accountActions.updateProfile(
         profileForm.firstName.trim(),
         profileForm.lastName.trim(),
-        profileForm.customData,
+        changedCustomData(profileForm.customData, auth.user?.custom_data),
         usernamesEnabled.value ? profileForm.username.trim() || undefined : undefined,
     );
     isProfileLoading.value = false;
