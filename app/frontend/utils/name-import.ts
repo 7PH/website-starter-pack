@@ -18,20 +18,33 @@ export function splitNameLine(line: string, delimiter: string): [string, string]
     return [words.slice(0, cut).join(' '), words.slice(cut).join(' ')];
 }
 
+const mostlyDigits = (values: string[]) => values.filter((v) => /[\d@]/.test(v)).length * 2 >= values.length;
+const mostlyRepeated = (values: string[]) => new Set(values).size * 2 <= values.length;
+
+/**
+ * True for an export with more columns than the name ("MARTIN;Alice;F;5B"): lines all as long, and a class, a gender,
+ * a date... after the name. Lines of names ("Anna, Paul, Joan") can be all as long too, but hold no such column.
+ */
+function hasOtherColumns(rows: string[][]): boolean {
+    const width = rows[0]?.length ?? 0;
+    if (rows.length < 2 || rows.some((row) => row.length !== width)) return false;
+    const columns = Array.from({ length: width }, (_, i) => rows.map((row) => row[i]!).filter(Boolean));
+    if (columns.slice(0, 2).some(mostlyDigits)) return false;
+    return columns.slice(2).some((values) => values.length && (mostlyDigits(values) || mostlyRepeated(values)));
+}
+
 /**
  * The [first field, second field] of each name in a pasted list. A line with three names or more, as in
- * "Anna, Paul, Joan", gives them all. In an export with more columns ("MARTIN;Alice;5B"), only the first two are the name.
+ * "Anna, Paul, Joan", gives them all.
  */
 export function splitNames(lines: string[], delimiter: string): [string, string][] {
     const rows = lines.map((line) => line.split(delimiter).map((field) => field.trim()));
-    // A class, a date or an email after two names. Checked on the whole list, so the header line is read the same way.
-    const hasColumns = rows.some(
-        ([a = '', b = '', ...others]) => !/\d/.test(a + b) && others.some((field) => /[\d@]/.test(field)),
-    );
+    const canHoldSeveral = (delimiter === ',' || delimiter === ';') && !hasOtherColumns(rows);
     return lines.flatMap((line, i) => {
         const names = rows[i]!.filter(Boolean);
-        const severalNames = (delimiter === ',' || delimiter === ';') && !hasColumns && names.length > 2;
-        return severalNames ? names.map((name) => splitNameLine(name, ' ')) : [splitNameLine(line, delimiter)];
+        return canHoldSeveral && names.length > 2
+            ? names.map((name) => splitNameLine(name, ' '))
+            : [splitNameLine(line, delimiter)];
     });
 }
 
