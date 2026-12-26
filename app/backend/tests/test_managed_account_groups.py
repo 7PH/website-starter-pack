@@ -20,10 +20,11 @@ from src.controllers.managed_account_groups import (
     bulk_create_accounts,
     create_account,
     open_as_account,
+    public_picker,
 )
 from src.crud import managed_account_groups as crud
 from src.helpers import policies
-from src.helpers.hooks import ManagedAccountSeatGate, on
+from src.helpers.hooks import ManagedAccountSeatGate, PublicPickerNames, on
 from src.models.managed_account_group import ManagedAccountGroupBase
 from src.models.user import UserBase
 from src.schemas.managed_account import ManagedAccountBulkCreate, ManagedAccountCreate
@@ -578,3 +579,38 @@ class TestSeatGate:
         assert exc.value.status_code == 400
         assert "1000 managed-account quota" in exc.value.detail
         assert fired == []  # hook never fired
+
+
+class TestPublicPicker:
+    @staticmethod
+    def _names(*accounts: UserBase) -> list[str | None]:
+        with (
+            patch("src.controllers.managed_account_groups.get_group_by_share_token", return_value=_group()),
+            patch("src.controllers.managed_account_groups.list_accounts_in_group", return_value=list(accounts)),
+        ):
+            payload = public_picker(request=MagicMock(), session=MagicMock(), share_token="abc123")
+        return [m.display_name for m in payload.members]
+
+    @staticmethod
+    def _member(user_id: int, name: str) -> UserBase:
+        account = _account(user_id)
+        account.display_name = name
+        return account
+
+    def test_shows_full_names_without_a_handler(self, reset_policy):
+        assert self._names(self._member(1, "Tom Roe"), self._member(2, "alice Martin")) == ["alice Martin", "Tom Roe"]
+
+    def test_shows_and_sorts_by_the_names_of_the_handler(self, reset_policy):
+        @on(PublicPickerNames)
+        def _short(_session, event):
+            event.names = {a.id: a.display_name.split()[1] for a in event.accounts}
+
+        assert self._names(self._member(1, "Alice Roe"), self._member(2, "Tom Martin")) == ["Martin", "Roe"]
+
+    def test_never_publishes_a_full_name_when_the_handler_fails(self, reset_policy):
+        @on(PublicPickerNames)
+        def _fails(_session, event):
+            event.names[1] = "Alice"
+            raise ValueError
+
+        assert self._names(self._member(1, "Alice Roe"), self._member(2, "Tom Martin")) == [None, "Alice"]

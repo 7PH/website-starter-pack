@@ -190,6 +190,23 @@ class AccessCodeResolution(HookEvent):
 
 
 @dataclass
+class PublicPickerNames(HookEvent):
+    """Fired by ``GET /c/{share_token}``, the page where members of a group pick
+    their name. Anyone with the link sees these names: use it to show shorter ones.
+
+    Handlers fill ``event.names`` (account id to the name shown). An account left
+    out shows as "User #12", never with its full name: a handler that fails must
+    not publish it. Without a handler, the page shows each ``display_name``.
+
+    ``accounts`` holds the whole group, so two members with the same short name
+    can be told apart.
+    """
+
+    accounts: list[UserBase]
+    names: dict[int, str | None] = field(default_factory=dict)
+
+
+@dataclass
 class PremiumResolution(HookEvent):
     """Fired by ``is_premium_effective``: on every token mint, and wherever an
     app checks premium.
