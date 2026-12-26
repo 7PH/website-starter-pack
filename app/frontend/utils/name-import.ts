@@ -38,11 +38,12 @@ const withoutMarker = (text: string) =>
     text.replace(/^\s*(?:\d+\s*[.)](?=\s|\p{L}{2})|\d+\s*-(?=\s)|[-–—•*·▪])\s*/u, '').trim();
 const isNumber = (field: string) => /^\d+[.)]?$/.test(field);
 
-const FIRST_NAME = '(?:prenoms?|first ?names?|given names?)';
-const FULL_NAME = '(?:noms? (?:et )?prenoms?|prenoms? (?:et )?noms?|first (?:and )?last names?)';
-const NAME = `(?:${FIRST_NAME}|${FULL_NAME}|noms?(?: (?:complet|usuel|de famille|d usage|de l eleve))?|(?:last |full |family )?names?|(?:last|full|sur)names?)`;
+const FIRST_NAME = '(?:prenoms?(?: de l eleve)?|first ?names?|given names?)';
+const FULL_NAME =
+    '(?:noms? (?:et )?prenoms?|prenoms? (?:et )?noms?|first (?:and )?last names?|noms? complets?|full ?names?)';
+const NAME = `(?:${FIRST_NAME}|${FULL_NAME}|noms?(?: (?:usuel|de famille|d usage|de l eleve))?|(?:last |family )?names?|(?:last|sur)names?)`;
 const PERSON = '(?:eleves?|students?)';
-const OTHER = `(?:(?:n|no|num|numero|id)(?: eleves?)?|classes?|class|groupe?|sexe?|genre|gender|${PERSON}|et|and|e ?mail|ville|city)`;
+const OTHER = `(?:(?:n|no|num|numero|id)(?: eleves?)?|classes?|class|groupe?|sexe?|genre|gender|${PERSON}|et|and|e ?mail|telephone|tel|phone|age|ville|city)`;
 const plain = (text: string) =>
     text
         .normalize('NFD')
@@ -56,7 +57,7 @@ const isHeading = (text: string, pattern: string) => new RegExp(`^${pattern}$`).
 function nameColumns(row: string[]): number[] | null {
     const names = row.flatMap((field, i) => (isHeading(field, NAME) ? [i] : []));
     const first = names.find((i) => isHeading(row[i]!, FIRST_NAME));
-    const last = names.find((i) => !isHeading(row[i]!, FIRST_NAME));
+    const last = names.find((i) => !isHeading(row[i]!, `(?:${FIRST_NAME}|${FULL_NAME})`));
     if (first !== undefined && last !== undefined) return [first, last].sort((a, b) => a - b);
     // A single one could be someone's last name ("Nom, Anna"), unless the other fields are headings too.
     const allHeadings = row.length > 1 && row.every((field) => !field || isHeading(field, `(?:${NAME}|${OTHER})`));
@@ -85,8 +86,14 @@ function readList(lines: string[], delimiter: string) {
             isTable: true,
             lastNameFirst: b === undefined ? undefined : isHeading(header[b]!, FIRST_NAME),
             // A line with one field is a title or a name without its other fields: kept, to be seen in the preview.
-            rows: others.map((row) => (row.length > 1 ? [row[a] ?? '', b === undefined ? '' : (row[b] ?? '')] : row)),
-            leftOut: others.flatMap((row) => (row.length > 1 ? row.filter((_, i) => i !== a && i !== b) : [])),
+            rows: others.map((row) => {
+                if (row.length === 1) return row;
+                if (b !== undefined) return [row[a] ?? '', row[b] ?? ''];
+                return isHeading(header[a]!, FIRST_NAME) ? [row[a] ?? '', ''] : [row[a] ?? ''];
+            }),
+            leftOut: others.flatMap((row) =>
+                row.length > 1 ? row.filter((field, i) => i !== a && i !== b && !(i === 0 && isNumber(field))) : [],
+            ),
         };
     }
     const heading =
@@ -94,9 +101,13 @@ function readList(lines: string[], delimiter: string) {
             ? rows.findIndex((row) => isHeading(row.join(' '), `(?:(?:${OTHER} )*${NAME}(?: ${OTHER})*)(?: ${NAME})*`))
             : -1;
     let names = rows.filter((_, i) => i !== heading);
-    const columns = names.filter((row) => row.length > 1);
-    const numbered = columns.filter(([first, second]) => isNumber(first!) && !isNumber(second!));
-    if (numbered.length * 2 >= columns.length && numbered.length) {
+    const filled = names.filter((row) => row[0]);
+    const numbers = filled.filter((row) => row.length > 1 && isNumber(row[0]!) && !isNumber(row[1]!)).map(([n]) => n);
+    // The same number twice is part of the names: "6 A", "6 B".
+    const isNumbered =
+        numbers.length > 1 && numbers.length * 2 >= filled.length && new Set(numbers).size === numbers.length;
+    const isIndented = names.every((row) => row.length === 1 || !row[0]);
+    if (isNumbered || isIndented) {
         names = names.map((row) => (row.length > 1 && (!row[0] || isNumber(row[0])) ? row.slice(1) : row));
     }
     const isTable = delimiter === '\t' || hasOtherColumns(names);
@@ -107,7 +118,7 @@ function readList(lines: string[], delimiter: string) {
 export function leftOutFields(lines: string[], delimiter: string): string[] {
     const { isTable, leftOut } = readList(lines, delimiter);
     if (delimiter === ' ' || !isTable) return [];
-    return [...new Set(leftOut.filter((field) => field && !isNumber(field)))];
+    return [...new Set(leftOut.filter(Boolean))];
 }
 
 /** The names on a line that isn't from a table: one, or several as in "Anna, Paul, Joan". */
@@ -126,12 +137,13 @@ function namesOnLine(line: string): [string, string][] {
 /** The [first field, second field] of each name in a pasted list. */
 export function splitNames(lines: string[], delimiter: string): [string, string][] {
     const { rows, isTable } = readList(lines, delimiter);
+    const isOneColumn = rows.every((row) => row.length === 1);
     return rows.flatMap((row): [string, string][] => {
         if (delimiter === ' ') return [splitNameLine(row.join(' '), ' ')];
         if (!isTable) return namesOnLine(row.join(delimiter));
         const [first = '', second = ''] = row;
-        // "Alice MARTIN" in one column
-        return [second ? [first, second] : splitNameLine(first, ' ')];
+        // "Alice MARTIN" in one column. Next to a second column, it's a first or last name in two words.
+        return [isOneColumn ? splitNameLine(first, ' ') : [first, second]];
     });
 }
 

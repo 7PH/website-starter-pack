@@ -106,6 +106,9 @@ describe('a list copied from a spreadsheet or a document', () => {
         ['other columns first', '#;Civilité;Prénom;Nom;Classe\n1;Mme;Alice;Martin;CP\n2;M.;Tom;Roe;CE1'],
         ['the full name in one column', 'N°;Nom et prénom;Classe\n1;Alice Martin;5B\n2;Tom Roe;5B'],
         ['bullets followed by a tab', '•\tAlice Martin\n•\tTom Roe'],
+        ['an empty heading above the numbers', '\tNom\tPrénom\n1\tMartin\tAlice\n\tRoe\tTom'],
+        ['a full name next to its parts', 'Full name;First name;Last name\nA Martin;Alice;Martin\nT Roe;Tom;Roe'],
+        ['an indented list', 'Alice Martin\n\tTom Roe'],
         ['a column of pupils', 'Élève;Classe\nAlice Martin;5B\nTom Roe;5B'],
         ['a heading above names', 'Nom et prénom\nAlice Martin\nTom Roe'],
         ['a numbered line', '1. Alice Martin, 2. Tom Roe, 3. Léa'],
@@ -130,6 +133,18 @@ describe('a list copied from a spreadsheet or a document', () => {
         expect(read('Élève1\nÉlève2')).toEqual(['Élève1', 'Élève2']);
         expect(read('1-A\n1-B\n2-A')).toEqual(['1-A', '1-B', '2-A']);
         expect(read('1, 2, 3, 4')).toHaveLength(4);
+        expect(read('6 A\n6 B\n5 A\n5 B')).toEqual(['6 A', '6 B', '5 A', '5 B']);
+        expect(read('6;A\n6;B\n5;A\n5;B')).toEqual(['6 A', '6 B', '5 A', '5 B']);
+        expect(read('Léa\nTom\nHugo\n3 Mousquetaires')).toContain('3 Mousquetaires');
+    });
+
+    it('keeps a first or last name in two words when the other is missing', () => {
+        expect(read('MARTIN\tLéa\t5B\nDE LA TOUR\t\t5B\nROE\tTom\t5B')).toContain('DE LA TOUR');
+        const lines = ['Prénom;Classe', 'Jean Pierre;5B', 'Léa;5B'];
+        expect(splitNames(lines, ';')).toEqual([
+            ['Jean Pierre', ''],
+            ['Léa', ''],
+        ]);
     });
 
     it('keeps two first names after a last name', () => {
@@ -143,6 +158,10 @@ describe('leftOutFields', () => {
         expect(leftOutFields(['MARTIN\tAlice\tParis'], '\t')).toEqual(['Paris']);
         // Names, but one comes back in the same column.
         expect(leftOutFields(['Anna, Paul, Joan', 'Tom, Lea, Joan', 'Max, Eva, Ian'], ',')).toEqual(['Joan', 'Ian']);
+    });
+
+    it('gives the ages, not the numbers of the lines', () => {
+        expect(leftOutFields(['N°;Nom;Prénom;Âge', '1;Martin;Alice;12'], ';')).toEqual(['12']);
     });
 
     it('is empty when every name is read', () => {
