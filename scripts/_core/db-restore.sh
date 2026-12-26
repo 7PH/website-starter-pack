@@ -40,14 +40,24 @@ if ! gunzip -t "$BACKUP_FILE"; then
   exit 1
 fi
 
-# In one transaction: if anything fails, the current data stays.
+# In one transaction, committed only once the whole file went through: on an error or an interruption, the current data stays.
 # The whole schema goes, not only its tables: a type or a sequence left behind would make the restore fail.
-RESET_SQL="SET client_min_messages = warning; DROP SCHEMA public CASCADE; CREATE SCHEMA public AUTHORIZATION pg_database_owner; GRANT USAGE ON SCHEMA public TO PUBLIC;"
-# Lines newer versions of pg_dump write, that an older psql or server refuses. Not needed to restore.
-SKIPPED_LINES='/^\\(un)?restrict /d; /^SET transaction_timeout = /d'
+RESET_SQL="BEGIN; SET client_min_messages = warning; DROP SCHEMA public CASCADE; CREATE SCHEMA public AUTHORIZATION pg_database_owner; GRANT USAGE ON SCHEMA public TO PUBLIC;"
+# Outside of the tables' data:
+# - Drops lines newer versions of pg_dump write, that an older psql or server refuses. Not needed to restore.
+# - Lets owners and grants fail: the users they name may not exist here (eg a production backup).
+ADAPT_DUMP='
+  /^COPY .* FROM stdin;$/ { data = 1 }
+  data { print; if ($0 == "\\.") data = 0; next }
+  /^\\(un)?restrict / || /^SET transaction_timeout = / { next }
+  /^(ALTER .* OWNER TO|ALTER DEFAULT PRIVILEGES|GRANT|REVOKE) .*;$/ {
+    print "\\set ON_ERROR_ROLLBACK on\n\\set ON_ERROR_STOP off"; print
+    print "\\set ON_ERROR_ROLLBACK off\n\\set ON_ERROR_STOP on"; next
+  }
+  { print }'
 set -o pipefail
-{ echo "$RESET_SQL"; gunzip -c "$BACKUP_FILE" | sed -E "$SKIPPED_LINES"; } \
-  | docker exec -i "$DB_CONTAINER" sh -c "PGPASSWORD=$APP_DB_PASSWORD psql -q -v ON_ERROR_STOP=1 --single-transaction -f - -U $APP_DB_USER -d $APP_DB_NAME" > /dev/null
+{ echo "$RESET_SQL" && gunzip -c "$BACKUP_FILE" | LC_ALL=C awk "$ADAPT_DUMP" && echo "COMMIT;"; } \
+  | docker exec -i "$DB_CONTAINER" sh -c "PGPASSWORD=$APP_DB_PASSWORD psql -q -v ON_ERROR_STOP=1 -U $APP_DB_USER -d $APP_DB_NAME" > /dev/null
 
 if [ $? -eq 0 ]; then
   echo ""

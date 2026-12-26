@@ -96,7 +96,7 @@ class TestFlagOff:
     def test_restore_leaves_media_alone(self, dirs, cms_off):
         backup_dir, media_dir = dirs
         name = _make_db_backup(backup_dir, "2026-01-01_04-00-00", 1000, media=True)
-        backups.restore_backup(name, RestoreRequest(confirm_filename=name), admin=ADMIN)
+        backups.restore_backup(name, RestoreRequest(confirm_filename=name), admin=ADMIN, session=MagicMock())
         assert (media_dir / "media" / "1" / "480.webp").read_bytes() == b"photo"
 
 
@@ -107,7 +107,7 @@ class TestRestoreSafety:
         oldest = _make_db_backup(backup_dir, "2026-01-01_04-00-00", 1000)
         _make_db_backup(backup_dir, "2026-01-02_04-00-00", 2000)
 
-        backups.restore_backup(oldest, RestoreRequest(confirm_filename=oldest), admin=ADMIN)
+        backups.restore_backup(oldest, RestoreRequest(confirm_filename=oldest), admin=ADMIN, session=MagicMock())
 
         assert (backup_dir / oldest).exists()
 
@@ -116,33 +116,50 @@ class TestRestoreSafety:
         name = _make_db_backup(backup_dir, "2026-01-01_04-00-00", 1000)
         (backup_dir / name).write_bytes(b"not gzip")
         with pytest.raises(HTTPException):
-            backups.restore_backup(name, RestoreRequest(confirm_filename=name), admin=ADMIN)
+            backups.restore_backup(name, RestoreRequest(confirm_filename=name), admin=ADMIN, session=MagicMock())
         assert "psql" not in _commands_run()
 
-    def test_restore_is_one_transaction_that_reports_errors(self, tmp_path, monkeypatch):
+    def test_restore_commits_only_after_the_whole_dump(self, tmp_path, monkeypatch):
         dump = tmp_path / "db.sql.gz"
-        dump.write_bytes(gzip.compress(b"\\restrict abc\nSET transaction_timeout = 0;\nSELECT 1;\n\\unrestrict abc\n"))
+        dump.write_bytes(gzip.compress(b"SELECT 1;\n"))
         sent = []
         proc = MagicMock()
         proc.stdin.write.side_effect = sent.append
         proc.stdin.writelines.side_effect = sent.extend
         proc.wait.return_value = 3
-        popen = MagicMock(return_value=proc)
-        monkeypatch.setattr(backups.subprocess, "Popen", popen)
+        monkeypatch.setattr(backups.subprocess, "Popen", MagicMock(return_value=proc))
 
         with pytest.raises(HTTPException) as exc:
             backups.run_restore(dump)
 
         assert "nothing was changed" in exc.value.detail
-        assert sent == [backups.RESET_SQL, b"SELECT 1;\n"]
-        assert {"ON_ERROR_STOP=1", "--single-transaction"} <= set(popen.call_args.args[0])
+        assert sent == [backups.RESET_SQL, b"SELECT 1;\n", b"COMMIT;\n"]
+        assert backups.RESET_SQL.startswith(b"BEGIN;")
+
+    def test_dump_is_adapted_outside_of_the_data_only(self):
+        data = [
+            b"COPY public.t (a) FROM stdin;\n",
+            b"SET transaction_timeout = 0;\n",
+            b"GRANT ALL ON TABLE public.t TO bob;\n",
+            b"\\.\n",
+        ]
+        grant = b"GRANT ALL ON TABLE public.t TO bob;\n"
+        lines = [b"\\restrict abc\n", b"SET transaction_timeout = 0;\n", *data, grant, b"SELECT 1;\n"]
+
+        adapted = list(backups.adapt_dump(lines))
+
+        assert adapted[:4] == data
+        assert adapted[5] == grant
+        assert b"ON_ERROR_STOP off" in adapted[4]
+        assert b"ON_ERROR_STOP on" in adapted[6]
+        assert adapted[7:] == [b"SELECT 1;\n"]
 
     def test_unsaved_current_media_aborts_restore(self, dirs, cms_on, monkeypatch):
         backup_dir, media_dir = dirs
         name = _make_db_backup(backup_dir, "2026-01-01_04-00-00", 1000, media=True)
         monkeypatch.setattr(backups, "backup_media", MagicMock())  # writes nothing, like a full disk
         with pytest.raises(HTTPException):
-            backups.restore_backup(name, RestoreRequest(confirm_filename=name), admin=ADMIN)
+            backups.restore_backup(name, RestoreRequest(confirm_filename=name), admin=ADMIN, session=MagicMock())
         assert "psql" not in _commands_run()
         assert (media_dir / "media" / "1" / "480.webp").read_bytes() == b"photo"
 
@@ -150,7 +167,7 @@ class TestRestoreSafety:
         backup_dir, media_dir = dirs
         name = _make_db_backup(backup_dir, "2026-01-01_04-00-00", 1000, media=True)  # archive is not a tar
         with pytest.raises(HTTPException):
-            backups.restore_backup(name, RestoreRequest(confirm_filename=name), admin=ADMIN)
+            backups.restore_backup(name, RestoreRequest(confirm_filename=name), admin=ADMIN, session=MagicMock())
         assert "psql" not in _commands_run()
         assert [p.name for p in media_dir.parent.iterdir()] == ["cms"]
 
@@ -210,7 +227,9 @@ class TestFlagOn:
         with pytest.raises(HTTPException):
             backups.delete_backup(media_name, admin=ADMIN)
         with pytest.raises(HTTPException):
-            backups.restore_backup(media_name, RestoreRequest(confirm_filename=media_name), admin=ADMIN)
+            backups.restore_backup(
+                media_name, RestoreRequest(confirm_filename=media_name), admin=ADMIN, session=MagicMock()
+            )
 
     def test_restore_swaps_media_folder(self, dirs, cms_on):
         backup_dir, media_dir = dirs
@@ -218,7 +237,9 @@ class TestFlagOn:
         (media_dir / "media" / "2").mkdir()
         (media_dir / "media" / "1" / "480.webp").write_bytes(b"changed")
 
-        backups.restore_backup(old.filename, RestoreRequest(confirm_filename=old.filename), admin=ADMIN)
+        backups.restore_backup(
+            old.filename, RestoreRequest(confirm_filename=old.filename), admin=ADMIN, session=MagicMock()
+        )
 
         assert (media_dir / "media" / "1" / "480.webp").read_bytes() == b"photo"
         assert not (media_dir / "media" / "2").exists()
@@ -228,7 +249,7 @@ class TestFlagOn:
     def test_restore_without_pair_leaves_media_alone(self, dirs, cms_on):
         backup_dir, media_dir = dirs
         name = _make_db_backup(backup_dir, "2026-01-01_04-00-00", 1000)
-        backups.restore_backup(name, RestoreRequest(confirm_filename=name), admin=ADMIN)
+        backups.restore_backup(name, RestoreRequest(confirm_filename=name), admin=ADMIN, session=MagicMock())
         assert (media_dir / "media" / "1" / "480.webp").read_bytes() == b"photo"
 
 
