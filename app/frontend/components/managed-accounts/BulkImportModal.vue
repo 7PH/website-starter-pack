@@ -57,7 +57,8 @@ const delimiterOptions = computed<{ label: string; value: Delimiter }[]>(() => [
 const lines = computed(() =>
     csvText.value
         .split('\n')
-        .map((line) => line.trim())
+        // Not the start: a tab there is an empty first column.
+        .map((line) => line.trimEnd())
         .filter(Boolean),
 );
 
