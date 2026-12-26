@@ -47,6 +47,7 @@ describe('splitNames', () => {
         expect(splitNames(['Anna DOE, Paul MARTIN, Joan ROE'], ',')[1]).toEqual(['Paul', 'MARTIN']);
         expect(splitNames(['Anna, Paul, Joan, Lucas 2'], ',')).toHaveLength(4);
         expect(splitNames(['Anna, Paul, Joan,', 'Tom, Lea, Max,'], ',')).toHaveLength(6);
+        expect(splitNames(['Anna, Paul, Joan', 'Tom, Lea, Table 4'], ',')).toHaveLength(6);
         expect(splitNames(['Table 1, Table 2, Table 3', 'Table 4, Table 5, Table 6'], ',')).toHaveLength(6);
     });
 
@@ -57,14 +58,21 @@ describe('splitNames', () => {
         ]);
     });
 
-    it('ignores the other columns of an export', () => {
-        const names = [
-            ['Nom', 'Prénom'],
-            ['MARTIN', 'Alice'],
-        ];
-        expect(splitNames(['Nom;Prénom;Sexe;Classe', 'MARTIN;Alice;F;5B'], ';')).toEqual(names);
-        expect(splitNames(['MARTIN;Alice;F', 'DUPONT;Léa;F', 'ROE;Tom;M', 'DOE;Max;M'], ';')).toHaveLength(4);
-        expect(splitNames(['Nom\tPrénom\tSexe', 'MARTIN\tAlice\tF'], '\t')).toEqual(names);
+    it.each([
+        ['a header', ['Nom;Prénom;Sexe;Classe', 'MARTIN;Alice;F;5B', 'DUPONT;Léa;F;5B']],
+        ['a title', ['Classe 5B', 'MARTIN;Alice;F;5B', 'DUPONT;Léa;F;5B']],
+        ['an incomplete line', ['MARTIN;Alice;F;5B', 'ROE;Tom;M;5B', 'DUPONT;Léa']],
+        ['a gender only', ['MARTIN;Alice;F', 'DUPONT;Léa;F', 'ROE;Tom;M']],
+        ['dates', ['MARTIN;Alice;12/03/2015', 'DUPONT;Léa;01/09/2015']],
+    ])('ignores the other columns of an export with %s', (_, lines) => {
+        const names = splitNames(lines, ';');
+        expect(names).toHaveLength(lines.length);
+        expect(names).toContainEqual(['MARTIN', 'Alice']);
+        expect(names).toContainEqual(['DUPONT', 'Léa']);
+    });
+
+    it('takes the first two columns of a spreadsheet', () => {
+        expect(splitNames(['MARTIN\tAlice\tParis'], '\t')).toEqual([['MARTIN', 'Alice']]);
     });
 });
 

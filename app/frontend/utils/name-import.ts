@@ -18,19 +18,19 @@ export function splitNameLine(line: string, delimiter: string): [string, string]
     return [words.slice(0, cut).join(' '), words.slice(cut).join(' ')];
 }
 
-const mostlyDigits = (values: string[]) => values.filter((v) => /[\d@]/.test(v)).length * 2 >= values.length;
-const mostlyRepeated = (values: string[]) => new Set(values).size * 2 <= values.length;
+const mostlyDigits = (values: string[]) => values.filter((v) => /[\d@]/.test(v)).length * 2 > values.length;
+const oftenRepeated = (values: string[]) => new Set(values).size * 3 <= values.length * 2;
 
 /**
- * True for an export with more columns than the name ("MARTIN;Alice;F;5B"): lines all as long, and a class, a gender,
- * a date... after the name. Lines of names ("Anna, Paul, Joan") can be all as long too, but hold no such column.
+ * True for an export with more columns than the name ("MARTIN;Alice;F;5B"): a class, a gender, a date... after it.
+ * Lines of names ("Anna, Paul, Joan") hold no such column. Each is judged on the lines that have it: a title or an
+ * incomplete line changes nothing.
  */
 function hasOtherColumns(rows: string[][]): boolean {
-    const width = rows[0]?.length ?? 0;
-    if (rows.length < 2 || rows.some((row) => row.length !== width)) return false;
-    const columns = Array.from({ length: width }, (_, i) => rows.map((row) => row[i]!).filter(Boolean));
+    const width = Math.max(0, ...rows.map((row) => row.length));
+    const columns = Array.from({ length: width }, (_, i) => rows.map((row) => row[i] ?? '').filter(Boolean));
     if (columns.slice(0, 2).some(mostlyDigits)) return false;
-    return columns.slice(2).some((values) => values.length && (mostlyDigits(values) || mostlyRepeated(values)));
+    return columns.slice(2).some((values) => values.length > 1 && (mostlyDigits(values) || oftenRepeated(values)));
 }
 
 /**
