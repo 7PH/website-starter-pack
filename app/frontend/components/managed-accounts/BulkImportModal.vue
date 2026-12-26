@@ -54,26 +54,17 @@ const delimiterOptions = computed<{ label: string; value: Delimiter }[]>(() => [
     { label: t('core.managed_accounts.import.delimiterSpace'), value: ' ' },
 ]);
 
-function detectDelimiter(text: string): Delimiter {
-    const lines = text.split('\n').filter((l) => l.trim());
-    const counts: Record<string, number> = { ',': 0, ';': 0, '\t': 0 };
-    for (const line of lines) {
-        for (const d of [',', ';', '\t'] as const) {
-            if (line.includes(d)) counts[d] = (counts[d] ?? 0) + 1;
-        }
-    }
-    const best = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
-    if (best && best[1] > 0) return best[0] as Delimiter;
-    return ' ';
-}
+const lines = computed(() =>
+    csvText.value
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean),
+);
 
-watch(csvText, (text) => {
-    if (!userOverrodeDelimiter.value && text.trim()) {
-        selectedDelimiter.value = detectDelimiter(text);
-    }
-    if (!userOverrodeOrder.value && text.trim()) {
-        lastNameFirst.value = detectLastNameFirst(text.split('\n'), selectedDelimiter.value);
-    }
+watch(lines, (lines) => {
+    if (!lines.length) return;
+    if (!userOverrodeDelimiter.value) selectedDelimiter.value = detectDelimiter(lines);
+    if (!userOverrodeOrder.value) lastNameFirst.value = detectLastNameFirst(lines, selectedDelimiter.value);
 });
 
 // Reset state every time the modal re-opens.
@@ -98,12 +89,6 @@ interface PreviewRow {
     display_name: string;
 }
 
-const lines = computed(() =>
-    csvText.value
-        .split('\n')
-        .map((line) => line.trim())
-        .filter(Boolean),
-);
 const leftOut = computed(() => leftOutFields(lines.value, selectedDelimiter.value));
 
 const preview = computed<PreviewRow[]>(() => {
