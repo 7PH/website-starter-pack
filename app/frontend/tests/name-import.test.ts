@@ -102,6 +102,12 @@ describe('a list copied from a spreadsheet or a document', () => {
         ['a column only its heading tells apart', 'Nom;Prénom;Ville\nMartin;Alice;Paris\nRoe;Tom;Lyon'],
         ['a numbered list', '1. Alice Martin\n2) Tom Roe'],
         ['dashes and bullets', '- Alice Martin\n• Tom Roe'],
+        ['ids', 'N°;NOM;Prénom\n2024-001;Martin;Alice\n2024-002;Roe;Tom'],
+        ['other columns first', '#;Civilité;Prénom;Nom;Classe\n1;Mme;Alice;Martin;CP\n2;M.;Tom;Roe;CE1'],
+        ['the full name in one column', 'N°;Nom et prénom;Classe\n1;Alice Martin;5B\n2;Tom Roe;5B'],
+        ['bullets followed by a tab', '•\tAlice Martin\n•\tTom Roe'],
+        ['a column of pupils', 'Élève;Classe\nAlice Martin;5B\nTom Roe;5B'],
+        ['a heading above names', 'Nom et prénom\nAlice Martin\nTom Roe'],
         ['a numbered line', '1. Alice Martin, 2. Tom Roe, 3. Léa'],
         ['pairs on one line', 'MARTIN, Alice; ROE, Tom'],
     ])('reads %s', (_, text) => {
@@ -119,7 +125,15 @@ describe('a list copied from a spreadsheet or a document', () => {
     it('keeps names that look like headings or numbers', () => {
         expect(read('Nom, Anna\nRoe, Joan')).toEqual(['Nom Anna', 'Roe Joan']);
         expect(read('Table 1\nTable 2')).toEqual(['Table 1', 'Table 2']);
-        expect(read('Student')).toEqual(['Student']);
+        expect(read('Student 1, Student 2, Student 3\nStudent 4, Student 5, Student 6')).toHaveLength(6);
+        expect(read('Student\nTeacher\nParent')).toEqual(['Student', 'Teacher', 'Parent']);
+        expect(read('Élève1\nÉlève2')).toEqual(['Élève1', 'Élève2']);
+        expect(read('1-A\n1-B\n2-A')).toEqual(['1-A', '1-B', '2-A']);
+        expect(read('1, 2, 3, 4')).toHaveLength(4);
+    });
+
+    it('keeps two first names after a last name', () => {
+        expect(read('MARTIN;Léa, Marie\nROE;Tom')).toEqual(['Léa, Marie MARTIN', 'Tom ROE']);
     });
 });
 

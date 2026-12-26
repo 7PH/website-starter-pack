@@ -16,6 +16,9 @@ const error = ref('');
 const isSaving = ref(false);
 watch(newName, () => (error.value = ''));
 
+// Not while saving, or a failure would go unseen.
+const close = () => !isSaving.value && emit('close');
+
 async function submit() {
     const name = newName.value.trim();
     if (!name || isSaving.value) return;
@@ -28,11 +31,11 @@ async function submit() {
 </script>
 
 <template>
-    <UModal open @update:open="$emit('close')">
+    <UModal open @update:open="close">
         <template #content>
             <UCard>
                 <template #header>
-                    <UiModalHeader :title="title" @close="$emit('close')" />
+                    <UiModalHeader :title="title" @close="close" />
                 </template>
 
                 <form @submit.prevent="submit">
@@ -44,12 +47,7 @@ async function submit() {
 
                 <template #footer>
                     <UiFormActions>
-                        <UButton
-                            color="neutral"
-                            variant="outline"
-                            :label="t('core.common.cancel')"
-                            @click="$emit('close')"
-                        />
+                        <UButton color="neutral" variant="outline" :label="t('core.common.cancel')" @click="close" />
                         <UButton
                             :label="t('core.managed_accounts.save')"
                             :loading="isSaving"
