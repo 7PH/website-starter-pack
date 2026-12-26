@@ -37,7 +37,7 @@ from ..crud.managed_account_groups import (
 from ..helpers.auth import build_user_read_with_orgs, create_access_token, get_user_or_404
 from ..helpers.db import get_session
 from ..helpers.exception import InvalidTokenException
-from ..helpers.hooks import ManagedAccountSeatGate, fire
+from ..helpers.hooks import ManagedAccountSeatGate, PublicPickerNames, fire, has_handlers
 from ..helpers.policies import get_user_with_manage_groups_perm
 from ..models.managed_account_group import ManagedAccountGroupBase
 from ..models.user import UserBase
@@ -379,11 +379,14 @@ def public_picker(
     if group is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
     accounts = list_accounts_in_group(session, group.id)
+    names = {a.id: a.display_name for a in accounts}
+    if has_handlers(PublicPickerNames):
+        names = fire(session, PublicPickerNames(accounts=accounts)).names
     return PublicPickerPayload(
         group_name=group.name,
         # Alphabetical, so a long list can be scanned for one's name.
         members=[
-            PublicPickerEntry(managed_account_id=a.id, display_name=a.display_name)
-            for a in sorted(accounts, key=lambda a: (a.display_name or "").casefold())
+            PublicPickerEntry(managed_account_id=a.id, display_name=names.get(a.id))
+            for a in sorted(accounts, key=lambda a: (names.get(a.id) or "").casefold())
         ],
     )
