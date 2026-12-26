@@ -12,6 +12,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from pydantic import BaseModel
+
 from src.controllers import admin, users
 from src.models.user import UserBase
 
