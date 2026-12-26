@@ -4,7 +4,7 @@
 /**
  * Paste-a-list bulk-import modal.
  *
- * The owner pastes one name per line; the modal auto-detects the delimiter
+ * The owner pastes one name per line, or several separated by commas or semicolons; the modal auto-detects the delimiter
  * (comma, semicolon, tab, space) and shows a live preview. A "Last name first"
  * toggle swaps order before composing the display name as `"First LASTNAME"`; it
  * turns on by itself when the list reads like "MARTIN Alice".
@@ -101,13 +101,13 @@ interface PreviewRow {
 const preview = computed<PreviewRow[]>(() => {
     if (!csvText.value.trim()) return [];
     const delim = selectedDelimiter.value;
-    return csvText.value
+    const lines = csvText.value
         .split('\n')
         .map((line) => line.trim())
-        .filter(Boolean)
-        .map((line) => {
-            let [first, last] = splitNameLine(line, delim);
-            if (lastNameFirst.value) [first, last] = [last, first];
+        .filter(Boolean);
+    return splitNames(lines, delim)
+        .map(([first, last]) => {
+            if (lastNameFirst.value && last) [first, last] = [last, first];
             // Normalize: title-case first, last name like signup does (capitals unless the app turned that off).
             const niceFirst = first.charAt(0).toUpperCase() + first.slice(1);
             const niceLast = uppercaseLastNames.value ? last.toUpperCase() : last;
