@@ -45,7 +45,9 @@ describe('splitNames', () => {
         expect(splitNames(['Anna, Paul, Joan'], ',')).toEqual(names);
         expect(splitNames(['Anna; Paul; Joan;'], ';')).toEqual(names);
         expect(splitNames(['Anna DOE, Paul MARTIN, Joan ROE'], ',')[1]).toEqual(['Paul', 'MARTIN']);
-        expect(splitNames(['Table 1, Table 2, Table 3'], ',')).toHaveLength(3);
+        expect(splitNames(['Anna, Paul, Joan, Lucas 2'], ',')).toHaveLength(4);
+        expect(splitNames(['Anna, Paul, Joan,', 'Tom, Lea, Max,'], ',')).toHaveLength(6);
+        expect(splitNames(['Table 1, Table 2, Table 3', 'Table 4, Table 5, Table 6'], ',')).toHaveLength(6);
     });
 
     it('keeps "last, first" as one name, next to such a line too', () => {
@@ -61,6 +63,7 @@ describe('splitNames', () => {
             ['MARTIN', 'Alice'],
         ];
         expect(splitNames(['Nom;Prénom;Sexe;Classe', 'MARTIN;Alice;F;5B'], ';')).toEqual(names);
+        expect(splitNames(['MARTIN;Alice;F', 'DUPONT;Léa;F', 'ROE;Tom;M', 'DOE;Max;M'], ';')).toHaveLength(4);
         expect(splitNames(['Nom\tPrénom\tSexe', 'MARTIN\tAlice\tF'], '\t')).toEqual(names);
     });
 });
