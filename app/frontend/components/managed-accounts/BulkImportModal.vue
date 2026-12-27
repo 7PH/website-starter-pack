@@ -2,12 +2,10 @@
 
 <script lang="ts" setup>
 /**
- * Paste-a-list bulk-import modal.
+ * Add one or several accounts: names typed one per line, or a pasted list.
  *
- * The owner pastes one name per line, or several separated by commas or semicolons; the modal auto-detects the delimiter
- * (comma, semicolon, tab, space) and shows a live preview. A "Last name first"
- * toggle swaps order before composing the display name as `"First LASTNAME"`; it
- * turns on by itself when the list reads like "MARTIN Alice".
+ * Names on lines without a separator stay as typed. In a table the separator is detected (comma, semicolon, tab), and
+ * names are written "First LASTNAME". "Last name first" turns on by itself when the list reads like "MARTIN Alice".
  *
  * Names already in the group or repeated in the list are marked and left out.
  */
@@ -21,7 +19,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
     'update:open': [value: boolean];
-    imported: [count: number];
+    imported: [result: ManagedAccountBulkCreated];
 }>();
 
 const { t } = useI18n();
@@ -37,7 +35,8 @@ const MAX_CSV_CHARS = 32_000;
 
 const isOpen = computed({
     get: () => props.open,
-    set: (v: boolean) => emit('update:open', v),
+    // Not while saving, or a refused list would be lost.
+    set: (v: boolean) => !submitting.value && emit('update:open', v),
 });
 
 const csvText = ref('');
@@ -83,26 +82,11 @@ function onDelimiterChange(value: Delimiter) {
     userOverrodeDelimiter.value = true;
 }
 
-interface PreviewRow {
-    first_name: string;
-    last_name: string;
-    display_name: string;
-}
-
 const leftOut = computed(() => leftOutFields(lines.value, selectedDelimiter.value));
 
-const preview = computed<PreviewRow[]>(() => {
-    return splitNames(lines.value, selectedDelimiter.value)
-        .map(([first, last]) => {
-            if (lastNameFirst.value && last) [first, last] = [last, first];
-            // Normalize: title-case first, last name like signup does (capitals unless the app turned that off).
-            const niceFirst = first.charAt(0).toUpperCase() + first.slice(1);
-            const niceLast = uppercaseLastNames.value ? last.toUpperCase() : last;
-            const display_name = [niceFirst, niceLast].filter(Boolean).join(' ');
-            return { first_name: niceFirst, last_name: niceLast, display_name };
-        })
-        .filter((s) => s.display_name);
-});
+const preview = computed(() =>
+    importedNames(lines.value, selectedDelimiter.value, lastNameFirst.value, uppercaseLastNames.value),
+);
 
 const duplicates = computed(() =>
     duplicateNames(
@@ -111,9 +95,16 @@ const duplicates = computed(() =>
     ),
 );
 const toAdd = computed(() => preview.value.filter((_, i) => !duplicates.value[i]));
-// Useless for a list of first names. Kept once used, or a wrong separator would hide the way back.
-const showOptions = computed(
-    () => userOverrodeDelimiter.value || userOverrodeOrder.value || preview.value.some((p) => p.last_name),
+const isSplit = computed(() => preview.value.some((p) => p.last_name));
+// Kept once used, or a wrong choice would hide the way back.
+const showDelimiter = computed(() => userOverrodeDelimiter.value || (isSplit.value && selectedDelimiter.value !== ' '));
+const showOrder = computed(
+    () =>
+        userOverrodeDelimiter.value ||
+        userOverrodeOrder.value ||
+        isSplit.value ||
+        // Not for a single name typed in two words.
+        preview.value.filter((p) => p.display_name.includes(' ')).length > 1,
 );
 
 const canSubmit = computed(() => !submitting.value && toAdd.value.length > 0);
@@ -129,14 +120,17 @@ async function submit() {
             ...ManagedAccountCreate[],
         ];
         const result = await composable.bulkCreateAccounts(props.groupId, { accounts });
-        showSuccess(
-            t('core.managed_accounts.import.importSuccess', {
-                n: result.accounts.length,
-                skipped: preview.value.length - result.accounts.length,
-            }),
-        );
-        emit('imported', result.accounts.length);
-        isOpen.value = false;
+        // For a single account, the page shows its code.
+        if (result.accounts.length !== 1) {
+            showSuccess(
+                t('core.managed_accounts.import.importSuccess', {
+                    n: result.accounts.length,
+                    skipped: preview.value.length - result.accounts.length,
+                }),
+            );
+        }
+        emit('imported', result);
+        emit('update:open', false);
     } catch (error) {
         showError(error, 'core.managed_accounts.import.importFailed');
     } finally {
@@ -160,14 +154,16 @@ async function submit() {
 
                     <UTextarea
                         v-model="csvText"
+                        :aria-label="t('core.managed_accounts.import.importHelp')"
                         :placeholder="t('core.managed_accounts.import.importPlaceholder')"
-                        :rows="8"
+                        :rows="5"
+                        autofocus
                         :maxlength="MAX_CSV_CHARS"
                         class="w-full font-mono text-sm"
                     />
 
-                    <div v-if="showOptions" class="import-options">
-                        <UFormField :label="t('core.managed_accounts.import.delimiter')">
+                    <div v-if="showDelimiter || showOrder" class="import-options">
+                        <UFormField v-if="showDelimiter" :label="t('core.managed_accounts.import.delimiter')">
                             <USelect
                                 :model-value="selectedDelimiter"
                                 :items="delimiterOptions"
@@ -177,6 +173,7 @@ async function submit() {
                             />
                         </UFormField>
                         <UCheckbox
+                            v-if="showOrder"
                             v-model="lastNameFirst"
                             :label="t('core.managed_accounts.import.lastNameFirst')"
                             @update:model-value="userOverrodeOrder = true"
@@ -195,16 +192,20 @@ async function submit() {
                         <table>
                             <thead>
                                 <tr>
-                                    <th>{{ t('core.managed_accounts.import.colFirstName') }}</th>
-                                    <th>{{ t('core.managed_accounts.import.colLastName') }}</th>
+                                    <template v-if="isSplit">
+                                        <th>{{ t('core.managed_accounts.import.colFirstName') }}</th>
+                                        <th>{{ t('core.managed_accounts.import.colLastName') }}</th>
+                                    </template>
                                     <th>{{ t('core.managed_accounts.import.colDisplayName') }}</th>
                                     <th />
                                 </tr>
                             </thead>
                             <tbody>
                                 <tr v-for="(row, i) in preview" :key="i">
-                                    <td>{{ row.first_name }}</td>
-                                    <td class="font-semibold">{{ row.last_name }}</td>
+                                    <template v-if="isSplit">
+                                        <td>{{ row.first_name }}</td>
+                                        <td class="font-semibold">{{ row.last_name }}</td>
+                                    </template>
                                     <td class="text-gray-500 dark:text-gray-400">{{ row.display_name }}</td>
                                     <td>
                                         <span v-if="duplicates[i]" class="text-amber-700 dark:text-amber-400">
@@ -229,7 +230,11 @@ async function submit() {
                             @click="isOpen = false"
                         />
                         <UButton
-                            :label="t('core.managed_accounts.import.importSubmit', { n: toAdd.length })"
+                            :label="
+                                toAdd.length
+                                    ? t('core.managed_accounts.import.importSubmit', { n: toAdd.length })
+                                    : t('core.managed_accounts.addAccount')
+                            "
                             :loading="submitting"
                             :disabled="!canSubmit"
                             @click="submit"

@@ -24,11 +24,8 @@ const groupId = computed(() => Number(route.params.id));
 const groups = ref<ManagedAccountGroupRead[]>([]);
 const accounts = ref<ManagedAccountRead[]>([]);
 const isLoading = ref(true);
-const showAddAccount = ref(false);
-const showBulkImport = ref(false);
+const showAddAccounts = ref(false);
 const showEditGroup = ref(false);
-const newAccountName = ref('');
-const newAccountError = ref('');
 const isMutating = ref(false);
 // The account an action is running on. One at a time.
 const busyId = ref<number | null>(null);
@@ -121,14 +118,12 @@ async function loadAll() {
 
 onMounted(async () => {
     await loadAll();
-    // `?add=1` and `?add=list` arrive with the window open, once: a reload shouldn't open it again.
+    // `?add=1` arrives with the window open, once: a reload shouldn't open it again.
     const { add, ...query } = route.query;
     if (!add || !group.value) return;
-    if (add === 'list') showBulkImport.value = true;
-    else showAddAccount.value = true;
+    showAddAccounts.value = true;
     router.replace({ query });
 });
-watch(newAccountName, () => (newAccountError.value = ''));
 
 async function copyShareLink() {
     if (!group.value) return;
@@ -208,25 +203,11 @@ async function deleteGroup() {
 const isNameTaken = (name: string, except?: number) =>
     accounts.value.some((a) => a.id !== except && nameKey(a.display_name ?? '') === nameKey(name));
 
-async function addAccount() {
-    const display_name = newAccountName.value.trim();
-    if (!display_name || isMutating.value) return;
-    if (isNameTaken(display_name)) {
-        newAccountError.value = t('core.managed_accounts.nameTaken', { name: display_name });
-        return;
-    }
-    isMutating.value = true;
-    try {
-        const created = await composable.createAccount(groupId.value, { display_name });
-        accounts.value = [...accounts.value, created.account];
-        newAccountName.value = '';
-        showAddAccount.value = false;
-        codeAccount.value = created.account;
-    } catch (error) {
-        showError(error, 'core.managed_accounts.accountCreateFailed');
-    } finally {
-        isMutating.value = false;
-    }
+async function onAdded({ accounts: added, skipped }: ManagedAccountBulkCreated) {
+    // A skipped name was added elsewhere since the page loaded.
+    if (skipped) await loadAll();
+    else accounts.value = [...accounts.value, ...added];
+    if (added.length === 1) codeAccount.value = added[0]!;
 }
 
 async function renameAccount(name: string) {
@@ -340,9 +321,9 @@ async function openAs(account: ManagedAccountRead) {
                 <UDropdownMenu :items="groupMenu">
                     <UButton
                         color="neutral"
-                        variant="ghost"
-                        icon="i-lucide-more-vertical"
-                        :aria-label="t('core.common.actions')"
+                        variant="outline"
+                        trailing-icon="i-lucide-chevron-down"
+                        :label="t('core.managed_accounts.editGroup')"
                     />
                 </UDropdownMenu>
             </template>
@@ -365,23 +346,12 @@ async function openAs(account: ManagedAccountRead) {
                         <h2 class="section-title">
                             {{ t('core.managed_accounts.accountsCount', { n: accounts.length }) }}
                         </h2>
-                        <div class="section-actions">
-                            <UButton
-                                color="neutral"
-                                variant="outline"
-                                icon="i-lucide-upload"
-                                size="sm"
-                                :label="t('core.managed_accounts.import.import')"
-                                @click="showBulkImport = true"
-                            />
-                            <UButton
-                                color="primary"
-                                icon="i-lucide-plus"
-                                size="sm"
-                                :label="t('core.managed_accounts.addAccount')"
-                                @click="showAddAccount = true"
-                            />
-                        </div>
+                        <UButton
+                            icon="i-lucide-plus"
+                            size="sm"
+                            :label="t('core.managed_accounts.addAccount')"
+                            @click="showAddAccounts = true"
+                        />
                     </div>
 
                     <EmptyState
@@ -444,10 +414,10 @@ async function openAs(account: ManagedAccountRead) {
         </div>
 
         <ManagedAccountsBulkImportModal
-            v-model:open="showBulkImport"
+            v-model:open="showAddAccounts"
             :group-id="groupId"
             :accounts="accounts"
-            @imported="loadAll"
+            @imported="onAdded"
         />
 
         <ManagedAccountsCodeModal
@@ -458,52 +428,6 @@ async function openAs(account: ManagedAccountRead) {
             :code="codeAccount.code"
             @update:open="codeAccount = null"
         />
-
-        <UModal v-model:open="showAddAccount">
-            <template #content>
-                <UCard>
-                    <template #header>
-                        <UiModalHeader
-                            :title="t('core.managed_accounts.addAccountTitle')"
-                            @close="showAddAccount = false"
-                        />
-                    </template>
-
-                    <form class="create-form" @submit.prevent="addAccount">
-                        <UFormField
-                            :label="t('core.managed_accounts.accountName')"
-                            :error="newAccountError || undefined"
-                            required
-                        >
-                            <UInput
-                                v-model="newAccountName"
-                                :placeholder="t('core.managed_accounts.accountNamePlaceholder')"
-                                autofocus
-                                class="w-full"
-                            />
-                        </UFormField>
-                        <button type="submit" class="hidden" tabindex="-1" aria-hidden="true" />
-                    </form>
-
-                    <template #footer>
-                        <UiFormActions>
-                            <UButton
-                                color="neutral"
-                                variant="outline"
-                                :label="t('core.common.cancel')"
-                                @click="showAddAccount = false"
-                            />
-                            <UButton
-                                :label="t('core.managed_accounts.addAccount')"
-                                :loading="isMutating"
-                                :disabled="!newAccountName.trim()"
-                                @click="addAccount"
-                            />
-                        </UiFormActions>
-                    </template>
-                </UCard>
-            </template>
-        </UModal>
 
         <ManagedAccountsRenameModal
             v-if="showEditGroup && group"
@@ -562,19 +486,11 @@ async function openAs(account: ManagedAccountRead) {
     @apply text-lg font-medium text-gray-900 dark:text-gray-100;
 }
 
-.section-actions {
-    @apply flex items-center gap-2;
-}
-
 .code-cell__missing {
     @apply text-gray-400 dark:text-gray-500;
 }
 
 .row-actions {
     @apply flex items-center justify-end gap-1;
-}
-
-.create-form {
-    @apply flex flex-col gap-4;
 }
 </style>
