@@ -17,7 +17,8 @@ const isLoading = ref(true);
 
 function submit() {
     const fullCode = readFullCode(code.value);
-    if (fullCode) signIn(fullCode);
+    const readings = fullCode ? [fullCode] : readUndashedCode(code.value);
+    if (readings.length) signIn(readings);
     else codeError.value = t('core.managed_accounts.notFullCode');
 }
 

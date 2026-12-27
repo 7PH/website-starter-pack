@@ -62,15 +62,16 @@ watchEffect(() => {
 
 const selected = computed(() => payload.value?.members.find((m) => m.managed_account_id === selectedId.value) ?? null);
 
-// Shortest code issued before full codes: below that, "28 9ZZ" is a short code typed with a space.
-const SHORT_CODE_LENGTH = 5;
-
 function submit() {
     if (!selectedId.value) return;
     const fullCode = readFullCode(code.value);
     // A full code signs in the account it names, whoever was picked.
-    if (fullCode && fullCode.code.replace(/[\s-]/g, '').length >= SHORT_CODE_LENGTH) signIn(fullCode);
-    else signIn({ id: selectedId.value, code: code.value });
+    // Not "28 9ZZ", a short code typed with a space.
+    if (fullCode && withoutSeparators(fullCode.code).length >= Math.min(...CODE_LENGTHS)) return signIn([fullCode]);
+    const own = { id: selectedId.value, code: code.value };
+    // Longer than a short code: maybe a full one without its dash.
+    const isLong = withoutSeparators(code.value).length > Math.max(...CODE_LENGTHS);
+    signIn(isLong ? [...readUndashedCode(code.value), own] : [own]);
 }
 
 function back() {
