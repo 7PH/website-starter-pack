@@ -223,7 +223,13 @@ describe('importedNames', () => {
         expect(read('Alice Martin\nJean Pierre MARTIN')).toEqual(['Alice Martin', 'Jean Pierre MARTIN']);
     });
 
+    it.each(['J. Martin\nP. Durand', 'JP Martin\nTJ Smith', 'DJ Max\nMC Solaar', 'PC 1\nPC 2', 'ULIS A\nULIS B'])(
+        'does not take initials for a last name: %s',
+        (text) => expect(read(text)).toEqual(text.split('\n')),
+    );
+
     it('puts the last name last', () => {
+        expect(read('LI Anna\nMARTIN Alice\nROE Tom')).toEqual(['Anna LI', 'Alice MARTIN', 'Tom ROE']);
         expect(read('MARTIN Alice\nDE LA TOUR Hugo')).toEqual(['Alice MARTIN', 'Hugo DE LA TOUR']);
         expect(importedNames(['Martin Alice'], ' ', true, true)[0]!.display_name).toBe('Alice MARTIN');
     });

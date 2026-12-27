@@ -174,9 +174,12 @@ export function detectLastNameFirst(lines: string[], delimiter: string): boolean
     const { lastNameFirst } = readList(lines, delimiter);
     if (lastNameFirst !== undefined) return lastNameFirst;
     const pairs = splitNames(lines, delimiter).filter(([a, b]) => a && b);
-    // "DJ Max" alone is a name typed by hand.
-    if (delimiter === ' ' && pairs.length < 2) return false;
-    const votes = pairs.filter(([a, b]) => isAllCaps(a) && !isAllCaps(b)).length;
+    // Names typed by hand: one alone says nothing, and neither do "J. Martin", "JP Martin" or "ULIS 1".
+    const isTyped = delimiter === ' ';
+    if (isTyped && pairs.length < 2) return false;
+    const votes = pairs.filter(
+        ([a, b]) => isAllCaps(a) && !isAllCaps(b) && (!isTyped || (/\p{L}{3}/u.test(a) && /\p{L}{2}/u.test(b))),
+    ).length;
     return pairs.length > 0 && votes > pairs.length / 2;
 }
 

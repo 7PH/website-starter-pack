@@ -617,7 +617,7 @@
                 "importSubmit": "Add {n}",
                 "importSuccess": "Added {n} accounts ({skipped} skipped)",
                 "importFailed": "Couldn't add the accounts.",
-                "importEmpty": "Paste names above to preview.",
+                "importEmpty": "No names found.",
                 "existing": "Already in the group",
                 "repeated": "Twice in the list",
                 "leftOut": "Left out: {fields}. If these are names, put one name per line."

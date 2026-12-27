@@ -77,7 +77,7 @@ defineProps<{
 }
 
 .banner-right {
-    @apply flex items-center gap-2 lg:text-right;
+    @apply flex max-sm:flex-wrap items-center gap-2 lg:text-right;
 }
 
 /* Sticky subnav (sibling element at page level) */
