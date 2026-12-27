@@ -158,8 +158,11 @@ async function submit() {
                         :placeholder="t('core.managed_accounts.import.importPlaceholder')"
                         :rows="5"
                         autofocus
+                        :readonly="submitting"
                         :maxlength="MAX_CSV_CHARS"
                         class="w-full font-mono text-sm"
+                        @keydown.ctrl.enter="submit"
+                        @keydown.meta.enter="submit"
                     />
 
                     <div v-if="showDelimiter || showOrder" class="import-options">

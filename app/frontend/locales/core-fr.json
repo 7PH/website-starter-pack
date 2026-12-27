@@ -617,7 +617,7 @@
                 "importSubmit": "Ajouter ({n})",
                 "importSuccess": "{n} comptes ajoutés ({skipped} ignorés)",
                 "importFailed": "Impossible d'ajouter les comptes.",
-                "importEmpty": "Collez des noms ci-dessus pour prévisualiser.",
+                "importEmpty": "Aucun nom trouvé.",
                 "existing": "Déjà dans le groupe",
                 "repeated": "En double",
                 "leftOut": "Laissé de côté : {fields}. Si ce sont des noms, mettez un nom par ligne."
