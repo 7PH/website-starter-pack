@@ -35,17 +35,16 @@ export function useCodeSignIn() {
         }
     }
 
-    /** Why none worked, or nothing. */
+    /** Why the last one didn't work, or nothing. */
     async function tryEach(readings: FullCode[]): Promise<unknown> {
         let failure: unknown;
         for (const { id, code: secret } of readings) {
             try {
-                await accessCode.signInWithCode({ managedAccountId: id, code: secret.trim() });
+                await accessCode.signInWithCode({ managedAccountId: id, code: secret });
                 return;
             } catch (error) {
                 const status = getErrorStatus(error);
-                // Having to wait says more than a wrong code.
-                if (!failure || status !== 401) failure = error;
+                failure = error;
                 if (status !== 401 && status !== 429) break;
             }
         }
