@@ -174,8 +174,41 @@ export function detectLastNameFirst(lines: string[], delimiter: string): boolean
     const { lastNameFirst } = readList(lines, delimiter);
     if (lastNameFirst !== undefined) return lastNameFirst;
     const pairs = splitNames(lines, delimiter).filter(([a, b]) => a && b);
+    // "DJ Max" alone is a name typed by hand.
+    if (delimiter === ' ' && pairs.length < 2) return false;
     const votes = pairs.filter(([a, b]) => isAllCaps(a) && !isAllCaps(b)).length;
     return pairs.length > 0 && votes > pairs.length / 2;
+}
+
+export interface ImportedName {
+    first_name: string;
+    last_name: string;
+    display_name: string;
+}
+
+/**
+ * The names a list gives. Without a separator they stay as typed ("Marie Lou" may be a first name), unless the last name
+ * comes first: only then does a space have to tell the two apart.
+ */
+export function importedNames(
+    lines: string[],
+    delimiter: string,
+    lastNameFirst: boolean,
+    uppercaseLastNames: boolean,
+): ImportedName[] {
+    return splitNames(lines, delimiter)
+        .map(([first, last]) => {
+            if (delimiter === ' ' && !lastNameFirst) {
+                return { first_name: '', last_name: '', display_name: `${first} ${last}`.trim() };
+            }
+            if (lastNameFirst && last) [first, last] = [last, first];
+            // Like signup does: the first name with a capital, the last name in capitals unless the app turned that off.
+            const niceFirst = first.charAt(0).toUpperCase() + first.slice(1);
+            const niceLast = uppercaseLastNames ? last.toUpperCase() : last;
+            const display_name = [niceFirst, niceLast].filter(Boolean).join(' ');
+            return { first_name: niceFirst, last_name: niceLast, display_name };
+        })
+        .filter((name) => name.display_name);
 }
 
 /** The separator most lines hold. When two are as common, a comma may well be inside the fields. */

@@ -5,6 +5,7 @@ import {
     detectDelimiter,
     detectLastNameFirst,
     duplicateNames,
+    importedNames,
     leftOutFields,
     splitNameLine,
     splitNames,
@@ -203,5 +204,32 @@ describe('duplicateNames', () => {
             'repeated',
             'existing',
         ]);
+    });
+});
+
+describe('importedNames', () => {
+    const read = (text: string, uppercase = true) => {
+        const lines = text.split('\n');
+        const delimiter = detectDelimiter(lines);
+        return importedNames(lines, delimiter, detectLastNameFirst(lines, delimiter), uppercase).map(
+            (name) => name.display_name,
+        );
+    };
+
+    it('keeps typed names as they are, alone or not', () => {
+        for (const name of ['Marie Lou', 'Léa M.', 'léa', 'DOE Anna', 'DJ Max', '6 A'])
+            expect(read(name)).toEqual([name]);
+        expect(read('Marie Lou\nLéa M.\nTom')).toEqual(['Marie Lou', 'Léa M.', 'Tom']);
+        expect(read('Alice Martin\nJean Pierre MARTIN')).toEqual(['Alice Martin', 'Jean Pierre MARTIN']);
+    });
+
+    it('puts the last name last', () => {
+        expect(read('MARTIN Alice\nDE LA TOUR Hugo')).toEqual(['Alice MARTIN', 'Hugo DE LA TOUR']);
+        expect(importedNames(['Martin Alice'], ' ', true, true)[0]!.display_name).toBe('Alice MARTIN');
+    });
+
+    it('writes the names of a table like signup does', () => {
+        expect(read('alice;Martin\nTom;Roe')).toEqual(['Alice MARTIN', 'Tom ROE']);
+        expect(read('alice;Martin\nTom;Roe', false)).toEqual(['Alice Martin', 'Tom Roe']);
     });
 });
