@@ -8,30 +8,41 @@ export interface FullCode {
 
 export const writeFullCode = ({ id, code }: FullCode) => `${id}-${code}`;
 
-const readId = (text: string) => Number(text.replace(/o/gi, '0').replace(/[il]/gi, '1'));
+// Codes issued now, and before v6.22.
+const LENGTH = 7;
+const OLD_LENGTH = 5;
 
-/** Read a typed full code: any case, any dash or a space between the two parts, O, I and L as digits in the id. */
-export function readFullCode(text: string): FullCode | null {
-    const match = /^([\dOIL]{1,9})(?:\s*[-‐-―−]\s*|\s+)(.*[a-z\d].*)$/i.exec(text.trim());
-    if (!match?.[1] || !match[2]) return null;
-    const id = readId(match[1]);
-    // The API reads the code itself the same way (case, spaces, look-alikes).
-    return id ? { id, code: match[2] } : null;
+const withoutSeparators = (text: string) => text.replace(/[\s-]/g, '');
+
+/** O, I and L are read as digits in the id. The API reads the code itself the same way (case, spaces, look-alikes). */
+function fullCode(id: string, code: string): FullCode[] {
+    const number = /^[\dOIL]{1,9}$/i.test(id) ? Number(id.replace(/o/gi, '0').replace(/[il]/gi, '1')) : 0;
+    return number && /[a-z\d]/i.test(code) ? [{ id: number, code }] : [];
 }
 
-export const withoutSeparators = (text: string) => text.replace(/[\s\-‐-―−]/g, '');
-
-// Codes issued now, and before v6.22.
-export const CODE_LENGTHS = [7, 5] as const;
-
 /**
- * The full codes a text without a dash between the two parts can be: "4821K7P2M9A". Often one. Two when the code could be
- * an older, shorter one: only the server can tell.
+ * What a typed text can mean, the likeliest first. Often one reading. Without a dash there can be several, as the id has
+ * no fixed length: only the server can tell.
+ *
+ * With `pickedId`, the text can also be the code alone of that account.
  */
-export function readUndashedCode(text: string): FullCode[] {
-    const typed = withoutSeparators(text);
-    return CODE_LENGTHS.flatMap((length) => {
-        const [id, code] = [typed.slice(0, -length), typed.slice(-length)];
-        return /^[\dOIL]{1,9}$/i.test(id) && readId(id) && /^[a-z\d]+$/i.test(code) ? [{ id: readId(id), code }] : [];
-    });
+export function readCodes(text: string, pickedId?: number): FullCode[] {
+    const typed = text.trim().replace(/[‐-―−]/g, '-');
+    const joined = withoutSeparators(typed);
+    const own = pickedId ? [{ id: pickedId, code: typed }] : [];
+
+    const [, id = '', separator = '', code = ''] = /^([^\s-]+)([\s-]+)(.*)$/.exec(typed) ?? [];
+    const separated = fullCode(id, code);
+    const codeLength = withoutSeparators(code).length;
+    // "28-9ZZ" for a picked account is an old code with a dash in it.
+    if (separated.length && separator.includes('-') && (!pickedId || codeLength >= OLD_LENGTH)) return separated;
+    if (pickedId && joined.length <= LENGTH) return own;
+    if (separated.length && [LENGTH, OLD_LENGTH].includes(codeLength)) return separated;
+
+    // Not when it's short enough to be a code without its id.
+    const cut = (length: number) =>
+        joined.length > LENGTH ? fullCode(joined.slice(0, -length), joined.slice(-length)) : [];
+    const readings = [...cut(LENGTH), ...cut(OLD_LENGTH), ...separated];
+    // Twice the same account would count one typo as two failures.
+    return readings.some((reading) => reading.id === pickedId) ? readings : [...readings, ...own];
 }

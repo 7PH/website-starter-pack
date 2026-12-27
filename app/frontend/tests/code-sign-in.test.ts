@@ -97,11 +97,10 @@ describe('/c', () => {
             expect(router.push).toHaveBeenCalledOnce();
             expect(wrapper.findComponent(CodeForm).props('error')).toBe('');
 
+            // The last one counts: the first may be someone else's account, locked.
             post.mockRejectedValueOnce(refusal(status)).mockRejectedValueOnce(refusal(401));
             await type(wrapper, '4821289ZZ');
-            expect(wrapper.findComponent(CodeForm).props('error')).toBe(
-                status === 401 ? 'signInFailed' : 'tooManyRequests',
-            );
+            expect(wrapper.findComponent(CodeForm).props('error')).toBe('signInFailed');
         },
     );
 
