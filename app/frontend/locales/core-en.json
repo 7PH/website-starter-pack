@@ -600,7 +600,7 @@
             "codeSignInTitle": "Sign in with a code",
             "codeSignInHelp": "Enter the code you were given. Lost it? Ask the person who gave it to you.",
             "fullCodePlaceholder": "4821-K7P2M9A",
-            "notFullCode": "This code isn't complete. It looks like 4821-K7P2M9A, with the dash.",
+            "notFullCode": "This code isn't complete. It looks like 4821-K7P2M9A.",
             "import": {
                 "importTitle": "Add accounts",
                 "importHelp": "One name per line, or paste a list.",

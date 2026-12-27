@@ -22,22 +22,43 @@ export function useCodeSignIn() {
         () => auth.isLoggedIn && auth.user?.managed_account_group_id == null && !switchConfirmed.value,
     );
 
-    async function signIn({ id, code: secret }: FullCode) {
+    /** Tries each reading of what was typed until one signs in. */
+    async function signIn(readings: FullCode[]) {
         codeError.value = '';
         isSigningIn.value = true;
         try {
-            await accessCode.signInWithCode({ managedAccountId: id, code: secret.trim() });
-            await router.push('/');
-        } catch (error) {
-            const status = getErrorStatus(error);
-            const wait = getRetryAfter(error);
-            if (status === 401) codeError.value = t('core.managed_accounts.signInFailed');
-            else if (status !== 429) showError(error, 'core.managed_accounts.signInFailed');
-            else if (wait) codeError.value = t('core.managed_accounts.tryAgainIn', { wait: formatWait(wait) });
-            else codeError.value = t('core.errors.tooManyRequests');
+            const failure = await tryEach(readings);
+            if (failure) showFailure(failure);
+            else await router.push('/');
         } finally {
             isSigningIn.value = false;
         }
+    }
+
+    /** Why none worked, or nothing. */
+    async function tryEach(readings: FullCode[]): Promise<unknown> {
+        let failure: unknown;
+        for (const { id, code: secret } of readings) {
+            try {
+                await accessCode.signInWithCode({ managedAccountId: id, code: secret.trim() });
+                return;
+            } catch (error) {
+                const status = getErrorStatus(error);
+                // Having to wait says more than a wrong code.
+                if (!failure || status !== 401) failure = error;
+                if (status !== 401 && status !== 429) break;
+            }
+        }
+        return failure;
+    }
+
+    function showFailure(error: unknown) {
+        const status = getErrorStatus(error);
+        const wait = getRetryAfter(error);
+        if (status === 401) codeError.value = t('core.managed_accounts.signInFailed');
+        else if (status !== 429) showError(error, 'core.managed_accounts.signInFailed');
+        else if (wait) codeError.value = t('core.managed_accounts.tryAgainIn', { wait: formatWait(wait) });
+        else codeError.value = t('core.errors.tooManyRequests');
     }
 
     return { code, codeError, isSigningIn, replacesAccount, switchConfirmed, signIn };

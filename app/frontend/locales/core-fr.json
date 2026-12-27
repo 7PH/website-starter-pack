@@ -600,7 +600,7 @@
             "codeSignInTitle": "Se connecter avec un code",
             "codeSignInHelp": "Entrez le code qu'on vous a donné. Perdu ? Demandez-le à la personne qui vous l'a donné.",
             "fullCodePlaceholder": "4821-K7P2M9A",
-            "notFullCode": "Ce code est incomplet. Il ressemble à 4821-K7P2M9A, avec le tiret.",
+            "notFullCode": "Ce code est incomplet. Il ressemble à 4821-K7P2M9A.",
             "import": {
                 "importTitle": "Ajouter des comptes",
                 "importHelp": "Un nom par ligne, ou collez une liste.",

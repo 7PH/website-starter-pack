@@ -59,6 +59,7 @@ async function type(wrapper: Awaited<ReturnType<typeof open>>, text: string) {
     form.vm.$emit('submit');
     await flushPromises();
 }
+const refusal = (status: number) => Object.assign(new Error('refused'), { status });
 const sent = () => post.mock.calls.map(([, body]) => body);
 
 enableAutoUnmount(afterEach);
@@ -77,6 +78,32 @@ describe('/c', () => {
         expect(sent()).toEqual([{ managed_account_id: 4821, code: 'k7p2m9a' }]);
         expect(router.push).toHaveBeenCalledWith('/');
     });
+
+    it('signs in without the dash', async () => {
+        await type(await open(CodePage), '4821K7P2M9A');
+        expect(sent()).toEqual([{ managed_account_id: 4821, code: 'K7P2M9A' }]);
+    });
+
+    it.each([401, 429])(
+        'tries the older length when the first reading gets a %i, then says why it failed',
+        async (status) => {
+            post.mockRejectedValueOnce(refusal(status));
+            const wrapper = await open(CodePage);
+            await type(wrapper, '4821289ZZ');
+            expect(sent()).toEqual([
+                { managed_account_id: 48, code: '21289ZZ' },
+                { managed_account_id: 4821, code: '289ZZ' },
+            ]);
+            expect(router.push).toHaveBeenCalledOnce();
+            expect(wrapper.findComponent(CodeForm).props('error')).toBe('');
+
+            post.mockRejectedValueOnce(refusal(status)).mockRejectedValueOnce(refusal(401));
+            await type(wrapper, '4821289ZZ');
+            expect(wrapper.findComponent(CodeForm).props('error')).toBe(
+                status === 401 ? 'signInFailed' : 'tooManyRequests',
+            );
+        },
+    );
 
     it('asks for the whole code without calling the API', async () => {
         const wrapper = await open(CodePage);
@@ -97,7 +124,7 @@ describe('/c', () => {
     });
 
     it('cleans an unreadable link too, and says what is missing', async () => {
-        route.hash = '#4821K7P2M9A';
+        route.hash = '#4821-';
         const wrapper = await open(CodePage);
         expect(route.hash).toBe('');
         expect(wrapper.findComponent(CodeForm).props('error')).toBe('notFullCode');
@@ -137,6 +164,18 @@ describe('/c/[token]', () => {
             { managed_account_id: 7, code: 'K7M4P' },
             { managed_account_id: 4821, code: 'K7P2M9A' },
             { managed_account_id: 7, code: '28 9ZZ' },
+        ]);
+    });
+
+    it('takes a full code without its dash, or else a longer code of the picked name', async () => {
+        const wrapper = await open(GroupPage);
+        await type(wrapper, '4821K7P2M9A');
+        await type(wrapper, '21P2M9A');
+        await type(wrapper, 'K7P2M9AXYZ');
+        expect(sent()).toEqual([
+            { managed_account_id: 4821, code: 'K7P2M9A' },
+            { managed_account_id: 7, code: '21P2M9A' },
+            { managed_account_id: 7, code: 'K7P2M9AXYZ' },
         ]);
     });
 
